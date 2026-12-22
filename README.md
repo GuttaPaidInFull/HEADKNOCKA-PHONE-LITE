@@ -1,11 +1,11 @@
 # HEADKNOCKA Phone Lite
 
-A free, light Android-style phone for FasterMP. It becomes the screen of the game's own phone: take
+A free, light Android-style phone for roleplay servers. It becomes the screen of the game's own phone: take
 it out with the Up arrow and the phone in your hand is HEADKNOCKA Lite.
 
 ![Screens](docs/screens.png)
 
-- **Phone**: keypad, recent calls, calls with voice (through FasterMP's `voice` resource)
+- **Phone**: keypad, recent calls, calls with voice (through the server's `voice` resource)
 - **Messages**: conversations, texts that arrive live, unread counts
 - **Contacts**: add, edit, delete, search, share your number with the person next to you
 - **Wallet** (with XEL): bank and cash, send money to a number, recent activity
@@ -23,17 +23,17 @@ your hand, so it stays light.
 
 ## Requirements
 
-- FasterMP build 203 or later (`phone.takeover`) for the phone in your hand, Camera and Photos.
+- Server build 203 or later (`phone.takeover`) for the phone in your hand, Camera and Photos.
   On a build without them the phone opens over the game with **F1** instead, with the mouse.
 - Optional: [XEL](https://github.com/xel-framework/xel). With XEL the phone needs a phone item in the
   pockets and the Wallet works. Without a framework everyone has a phone and there's no Wallet.
 - Optional: HEADKNOCKA-HOUSING, for Properties and Garage.
-- Microsoft Edge WebView2 (FasterMP installs it for players who don't have it).
+- Microsoft Edge WebView2 (the game client installs it for players who don't have it).
 
 ## Install
 
 1. Download the release zip (or this repository) and put its folder in your server's `resources` folder,
-   named `headknocka-phone-lite`. Keep the name in lower case: FasterMP gives a resource its own database
+   named `headknocka-phone-lite`. Keep the name in lower case: the server gives a resource its own database
    only when its name is lower case.
 2. Start it (or restart the server). The console says `[HEADKNOCKA Lite] ready: N numbers`.
 3. With XEL: give players the `phone` item (`Config.PhoneItem`). Without the item the phone doesn't
@@ -72,7 +72,7 @@ Without it everything else works; picture links just won't load. To fetch links 
 
 With a controller, a text field opens the phone's own keyboard: A types, X deletes, Y is a space, LB is shift, RB is
 numbers and signs, B closes it. A real keyboard types straight into the field. The words on the screen follow what you
-used last. The controller needs a FasterMP with `input.pad` and `input.hide_pad` (build 197 and later).
+used last. The controller needs a server with `input.pad` and `input.hide_pad` (build 197 and later).
 
 Over the game (F1): the mouse and the keyboard work as usual; Escape goes back.
 `/answer` and `/hangup` work for calls; `/phonefix` resets the phone if it ever sticks.
