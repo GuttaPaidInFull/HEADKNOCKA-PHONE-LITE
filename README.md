@@ -16,6 +16,7 @@ it out with the Up arrow and the phone in your hand is HEADKNOCKA Lite.
 - **Controller**: everything works from a gamepad, with an on-screen keyboard for typing
 - **Settings**: dark or light, accent colour, six wallpapers or your own picture, a lock screen with its own
   picture (or your own, from any link) and three clock styles, do not disturb
+- **Languages**: English, Español, Português, Français, Deutsch, Italiano
 - **Apps from other resources**: the same app calls as HEADKNOCKA-PHONES, so apps made for it work here
 
 About 250 KB in all. No blur, no heavy shadows, short moves: it's drawn every frame on the phone in
@@ -74,7 +75,7 @@ With a controller, a text field opens the phone's own keyboard: A types, X delet
 numbers and signs, B closes it. A real keyboard types straight into the field. The words on the screen follow what you
 used last. The controller needs a FasterMP with `input.pad` and `input.hide_pad` (build 197 and later).
 
-Over the game (F1): the mouse and the keyboard work as usual; Escape goes back.
+Over the game (F1): the mouse and the keyboard work as usual; Escape goes back, F1 closes the phone.
 `/answer` and `/hangup` work for calls; `/phonefix` resets the phone if it ever sticks.
 
 ## Settings (config.luau)
@@ -83,6 +84,7 @@ Over the game (F1): the mouse and the keyboard work as usual; Escape goes back.
 | --- | --- |
 | `Framework` | `"auto"` (XEL when `xel_core` runs), `"xel"` or `"none"` |
 | `Brand` | the name on the home screen's search bar and in Settings > About |
+| `Language` | `"auto"` (each player's own PC) or `"en"`, `"es"`, `"pt"`, `"fr"`, `"de"`, `"it"`; players can pick another in Settings |
 | `BankName`, `Accent` | the Wallet's bank name; the default highlight colour |
 | `DisabledApps` | apps to leave out: `phone`, `messages`, `contacts`, `camera`, `photos`, `wallet`, `props`, `garage` |
 | `AreaCode` | every number is (305) xxx-xxxx; a 7-digit number typed in gets it in front |
@@ -96,6 +98,11 @@ Over the game (F1): the mouse and the keyboard work as usual; Escape goes back.
 
 Data is kept in `data/db/headknocka-phone-lite.db` (numbers, contacts, texts, recent calls, each
 character's settings).
+
+## Another language
+
+Copy a block in `html/locales.js` (the words on the phone) and in `locale.luau` (the messages outside it), give both the
+same two-letter code, and translate the right side. A word that's missing shows in English. Corrections are welcome.
 
 ## Properties and Garage
 

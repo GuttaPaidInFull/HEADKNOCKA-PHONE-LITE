@@ -9,6 +9,15 @@ local RES = "headknocka-phone-lite"
 -- Little helpers
 ---------------------------------------------------------------------------
 
+-- Each player's language, as their phone says (html/locales.js and locale.luau).
+local langOf = {}
+local function tr(p, text, v)
+	return LiteText(p and p.source and langOf[p.source] or LiteLanguage(Config.Language) or "en", text, v)
+end
+net.limit("hkl:lang", 10, 10000)
+net.on("hkl:lang", function(source, lang) langOf[source] = LiteLanguage(lang) end)
+on("player_left", function(left) langOf[left.id] = nil end)
+
 -- Cut text to `n` characters, never through the middle of one (emoji are 4 bytes).
 local function cut(text, n)
 	if type(text) ~= "string" then return "" end
@@ -125,16 +134,20 @@ local function phoneItems()
 end
 local function owns(p, item)
 	local ok, has = pcall(function() return p:hasItem(item) end)
-	return ok and has == true
+	if not ok then return nil end -- couldn't look: not the same as not having one
+	return has == true
 end
 local function phoneOf(p)
 	if PhoneFramework == "none" or not Config.NeedPhoneItem then
 		return true, Config.DefaultPhoneModel
 	end
+	local unsure = false
 	for _, m in ipairs(phoneItems()) do
-		if owns(p, m.item) then return true, m.model or Config.DefaultPhoneModel end
+		local has = owns(p, m.item)
+		if has then return true, m.model or Config.DefaultPhoneModel end
+		if has == nil then unsure = true end
 	end
-	return false, nil
+	return false, nil, unsure
 end
 local function hasPhone(p)
 	return (phoneOf(p))
@@ -207,6 +220,7 @@ local function stateOf(p)
 			off = Config.DisabledApps or {},
 			money = PhoneFramework ~= "none",
 			tz = Config.TimeZone,
+			lang = Config.Language,
 			h24 = Config.Clock24 == true,
 			housing = HousingRunning(),
 		},
@@ -328,7 +342,7 @@ local function endCall(id, why)
 		tell(side, nil)
 		local p = XEL.getPlayer(side)
 		if p then
-			if why then p:notify(why, "info") end
+			if why then p:notify(tr(p, why), "info") end
 			push(p)
 		end
 	end
@@ -412,8 +426,8 @@ end
 function ops.send(p, a)
 	local digits = digitsOf(a and a.digits)
 	local other = digits and owners[digits]
-	if not other then return p:notify("The number you texted is not in service.", "error") end
-	if other == p.citizenid then return p:notify("That's your own number.", "error") end
+	if not other then return p:notify(tr(p, "The number you texted is not in service."), "error") end
+	if other == p.citizenid then return p:notify(tr(p, "That's your own number."), "error") end
 	local text = clean(a.body, Config.MessageLength)
 	if text == "" then return end
 	if not XEL.cooldown(p.source, "hkl:send", 0.6) then return end
@@ -429,7 +443,7 @@ function ops.contact(p, a)
 		if d then run("DELETE FROM contacts WHERE cid = ? AND digits = ?", { p.citizenid, d }) end
 		return push(p)
 	end
-	if not digits then return p:notify("That isn't a phone number.", "error") end
+	if not digits then return p:notify(tr(p, "That isn't a phone number."), "error") end
 	if name == "" then name = fmt(digits) end
 	local list = contactsOf(p.citizenid)
 	local old = digitsOf(a.old)
@@ -438,7 +452,7 @@ function ops.contact(p, a)
 	elseif nameIn(list, digits) then
 		run("UPDATE contacts SET name = ? WHERE cid = ? AND digits = ?", { name, p.citizenid, digits })
 	else
-		if #list >= Config.MaxContacts then return p:notify("Your contacts are full.", "error") end
+		if #list >= Config.MaxContacts then return p:notify(tr(p, "Your contacts are full."), "error") end
 		run("INSERT INTO contacts(cid, name, digits) VALUES(?, ?, ?)", { p.citizenid, name, digits })
 	end
 	push(p)
@@ -452,21 +466,21 @@ function ops.share(p)
 		local d = here and there and XEL.distance(here.pos, there.pos) or math.huge
 		if d < bestD then best, bestD = o, d end
 	end
-	if not best then return p:notify("Nobody is close enough to take your number.", "error") end
+	if not best then return p:notify(tr(p, "Nobody is close enough to take your number."), "error") end
 	local mine = numberOf(p.citizenid)
 	local theirs = contactsOf(best.citizenid)
 	if not nameIn(theirs, mine) then
-		if #theirs >= Config.MaxContacts then return p:notify("Their contacts are full.", "error") end
+		if #theirs >= Config.MaxContacts then return p:notify(tr(p, "Their contacts are full."), "error") end
 		run("INSERT INTO contacts(cid, name, digits) VALUES(?, ?, ?)", { best.citizenid, clean(p.fullname, 32), mine })
 	end
-	p:notify("You shared your number.", "success")
-	best:notify((p.fullname or "Someone") .. " shared their number: " .. fmt(mine) .. ". Saved to Contacts.", "info", 7000)
+	p:notify(tr(p, "You shared your number."), "success")
+	best:notify(tr(best, "{name} shared their number: {number}. Saved to Contacts.", { name = p.fullname or tr(best, "Someone"), number = fmt(mine) }), "info", 7000)
 	push(best)
 end
 
 function ops.call(p, a)
 	local ok, why = startCall(p, digitsOf(a and a.digits))
-	if not ok then p:notify(why, "info") end
+	if not ok then p:notify(tr(p, why), "info") end
 end
 
 function ops.answer(p)
@@ -485,24 +499,24 @@ function ops.pay(p, a)
 	local digits = digitsOf(a and a.digits)
 	local other = digits and owners[digits]
 	local amount = tonumber(a and a.amount)
-	if not other or other == p.citizenid then return p:notify("That number can't take payments.", "error") end
-	if not amount or amount < 1 or amount > Config.PayMax or amount % 1 ~= 0 then return p:notify("Invalid amount.", "error") end
+	if not other or other == p.citizenid then return p:notify(tr(p, "That number can't take payments."), "error") end
+	if not amount or amount < 1 or amount > Config.PayMax or amount % 1 ~= 0 then return p:notify(tr(p, "Invalid amount."), "error") end
 	if not XEL.cooldown(p.source, "hkl:pay", 2) then return end
 	local who = XEL.getCharacter(other)
-	if not who then return p:notify("That number can't take payments.", "error") end
+	if not who then return p:notify(tr(p, "That number can't take payments."), "error") end
 	if not p.source or XEL.getPlayer(p.source) ~= p or not hasPhone(p) then return end
 	local ok, why = p:transferMoney(other, "bank", amount, "Phone payment: " .. tostring(p.fullname) .. " to " .. tostring(who.fullname))
 	if not ok then
 		net.emit(p.source, "hkl:paid", false)
-		return p:notify(why == "not_enough_money" and "Not enough in your bank." or ("Payment failed (" .. tostring(why) .. ")."), "error")
+		return p:notify(why == "not_enough_money" and tr(p, "Not enough in your bank.") or tr(p, "Payment failed ({why}).", { why = tostring(why) }), "error")
 	end
 	net.emit(p.source, "hkl:paid", true)
-	p:notify(money(amount) .. " sent.", "success")
+	p:notify(tr(p, "{amount} sent.", { amount = money(amount) }), "success")
 	push(p)
 	local live = XEL.getPlayerByCitizenId(other)
 	if live and live.source then
 		if hasPhone(live) then
-			net.emit(live.source, "hkl:note", { app = "wallet", title = Config.BankName, text = "You received " .. money(amount) .. " from " .. fmt(numbers[p.citizenid]) .. "." })
+			net.emit(live.source, "hkl:note", { app = "wallet", title = tr(live, Config.BankName), text = tr(live, "You received {amount} from {number}.", { amount = money(amount), number = fmt(numbers[p.citizenid]) }) })
 		end
 		push(live)
 	end
@@ -669,7 +683,7 @@ net.on("hkl:do", function(source, op, a)
 		local p = XEL.getPlayer(source)
 		if not p then return end
 		if not hasPhone(p) then
-			return p:notify("You don't have a phone on you.", "error")
+			return p:notify(tr(p, "You don't have a phone on you."), "error")
 		end
 		local ok, err = pcall(fn, p, type(a) == "table" and a or {})
 		if not ok then print(TAG .. op .. ": " .. tostring(err)) end
@@ -683,7 +697,8 @@ end)
 local itemTold = {}
 local function tellItem(p)
 	if not (p and p.source) then return end
-	local has, model = phoneOf(p)
+	local has, model, unsure = phoneOf(p)
+	if unsure then return end -- the pockets couldn't be read just now: the phone stays as it was
 	local told = tostring(has) .. ":" .. tostring(model)
 	if itemTold[p.source] == told then return end
 	itemTold[p.source] = told

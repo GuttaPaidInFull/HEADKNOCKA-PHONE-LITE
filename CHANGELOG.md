@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.3.0 (2026-12-22)
+
+- Fixed: the phone opened once and then didn't open again. Over the game (F1), when FasterMP took the mouse and keys back
+  (Esc held for a second), the phone still counted as open, so the next F1 did nothing you could see. It now notices and
+  closes itself.
+- F1 also closes the phone now. Before, only Escape did.
+- In the hand: a text field left open when the game puts the phone away lets go of the keys by itself, and a new pull-out
+  always shows the phone.
+- Where the phone is in your hand (FasterMP 203 and later), F1 tells you to use the Up arrow.
+- `/phonefix` works in both modes and lets go of everything.
+- After the page loads again (a browser restart), the phone gets its screen, apps and call back.
+- Another character no longer sees the last one's settings.
+- Languages: English, Spanish, Portuguese, French, German and Italian. The phone follows each player's PC; they can pick
+  another in Settings > Language, and `Config.Language` sets it for everyone. More can be added in `html/locales.js` and
+  `locale.luau`.
+- Checked with scripted tests of both modes and every screen in each language. Not yet checked in the game.
+
 ## 1.2.0 (2026-12-22)
 
 Use FasterMP build 203 or later: it has the in-hand screen, the camera and the controller functions this needs.

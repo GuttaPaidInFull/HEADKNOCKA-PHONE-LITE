@@ -5,6 +5,9 @@ Config = {
 	Framework = "auto",
 	OpenKey = "f1", -- opens the phone over the game where the in-hand phone isn't available
 	Brand = "HEADKNOCKA Lite", -- shown on the lock screen and in Settings > About
+	-- The phone's language: "auto" (each player's own PC) or "en", "es", "pt", "fr", "de", "it" for everyone. Players can
+	-- pick another in Settings > Language. More languages: html/locales.js and locale.luau.
+	Language = "auto",
 	BankName = "Bank", -- the Wallet app's bank name
 	Accent = "#3d7bfd", -- the default highlight colour (players can pick another in Settings)
 	-- Apps to leave out, by id: phone, messages, contacts, camera, photos, wallet, props, garage

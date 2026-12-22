@@ -14,6 +14,30 @@ const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 // A key's name, and the controller's button for it: the one in use shows (style.css, #phone.pad).
 const KEY = (key, button) => `<i class="ky">${key}</i><i class="pd">${button}</i>`;
 const arr = (v) => (Array.isArray(v) ? v : v && typeof v === 'object' ? Object.values(v) : []);
+// ---------- languages (locales.js) ----------
+const L10N = window.LITE_LOCALES || { en: { name: 'English', tag: 'en-US', words: {} } };
+let lang = 'en';
+const T = (text, v) => {
+  let out = (L10N[lang] && L10N[lang].words[text]) || text;
+  if (v) out = out.replace(/\{(\w+)\}/g, (m, k) => (v[k] === undefined ? m : String(v[k])));
+  return out;
+};
+const locale = () => (L10N[lang] && L10N[lang].tag) || 'en-US';
+// The player's pick (Settings > Language), else the server's (Config.Language), else the PC's own.
+function pickLang() {
+  const os = (S.me && S.me.os) || {};
+  for (const want of [S.prefs.lang, os.lang, ...(navigator.languages || []), navigator.language]) {
+    const k = String(want || '').toLowerCase().split(/[-_]/)[0];
+    if (k && k !== 'auto' && L10N[k]) return k;
+  }
+  return 'en';
+}
+let langTold = null;
+function useLang() {
+  lang = pickLang();
+  document.documentElement.lang = lang;
+  if (langTold !== lang) { langTold = lang; post('lang', { lang }); }
+}
 const money = (n) => { n = Math.round(+n || 0); return (n < 0 ? '-$' : '$') + Math.abs(n).toLocaleString('en-US'); };
 const fmtNum = (d) => { d = String(d || '').replace(/\D/g, ''); if (d.length <= 3) return d; if (d.length <= 6) return `(${d.slice(0, 3)}) ${d.slice(3)}`; return `(${d.slice(0, 3)}) ${d.slice(3, 6)}-${d.slice(6, 10)}`; };
 
@@ -90,11 +114,12 @@ const WALLS = {
 const ACCENTS = ['#3d7bfd', '#1a9e8f', '#7c4dff', '#e8590c', '#d6336c', '#2f9e44'];
 
 // ---------- state ----------
+const PREFS = () => ({ lang: 'auto', dark: true, accent: null, wall: 'dusk', wallUrl: '', dnd: false, lock: false, lockWall: 'home', lockUrl: '', clock: 'big' });
 const S = {
   me: null, layer: 'home', stack: [], tab: 'keypad', ptab: 'mine',
   house: { state: null, cars: null }, thread: { digits: null, list: null },
   call: false, callStarted: 0, notes: [], draft: {}, dial: '', hist: null, pay: null,
-  ext: {}, extApps: {}, web: {}, prefs: { dark: true, accent: null, wall: 'dusk', wallUrl: '', dnd: false, lock: false, lockWall: 'home', lockUrl: '', clock: 'big' },
+  ext: {}, extApps: {}, web: {}, prefs: PREFS(),
   pics: {}, photos: null, thumbs: {}, camOk: null,
   open: false, inhand: false, locked: false,
 };
@@ -105,17 +130,17 @@ function timeStr(d = new Date()) {
   catch (e) { return d.toTimeString().slice(0, 5); }
 }
 function dateStr(d = new Date(), opts = { weekday: 'long', month: 'long', day: 'numeric' }) {
-  try { return new Intl.DateTimeFormat('en-US', Object.assign({ timeZone: tz() }, opts)).format(d); } catch (e) { return d.toDateString(); }
+  try { return new Intl.DateTimeFormat(locale(), Object.assign({ timeZone: tz() }, opts)).format(d); } catch (e) { return d.toDateString(); }
 }
 function when(at) {
   if (!at) return '';
   const d = new Date(at * 1000), now = new Date();
   const day = (x) => dateStr(x, { year: 'numeric', month: 'numeric', day: 'numeric' });
   if (day(d) === day(now)) {
-    try { return new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit', hour12: !h24(), timeZone: tz() }).format(d); } catch (e) { return ''; }
+    try { return new Intl.DateTimeFormat(locale(), { hour: 'numeric', minute: '2-digit', hour12: !h24(), timeZone: tz() }).format(d); } catch (e) { return ''; }
   }
   const y = new Date(now.getTime() - 86400000);
-  if (day(d) === day(y)) return 'Yesterday';
+  if (day(d) === day(y)) return T('Yesterday');
   return dateStr(d, { month: 'short', day: 'numeric' });
 }
 const hue = (s) => { let h = 0; for (const c of String(s || '')) h = (h * 31 + c.charCodeAt(0)) % 360; return h; };
@@ -249,8 +274,8 @@ function openApp(id) {
 }
 
 // ---------- drawing ----------
-const top = (title, opts = {}) => `<div class="top${opts.big ? ' big' : ''}">${opts.noBack ? '' : `<button class="ib" data-back aria-label="Back">${svg('back')}</button>`}<h1>${esc(title)}</h1>${opts.right || ''}</div>`;
-const loading = '<div class="empty">Loading…</div>';
+const top = (title, opts = {}) => `<div class="top${opts.big ? ' big' : ''}">${opts.noBack ? '' : `<button class="ib" data-back aria-label="${T('Back')}">${svg('back')}</button>`}<h1>${esc(title)}</h1>${opts.right || ''}</div>`;
+const loading = () => `<div class="empty">${T('Loading…')}</div>`;
 const V = {};
 
 let camArmed = false;
@@ -268,7 +293,7 @@ function render(fresh) {
   const ae = document.activeElement;
   const nativeId = !S.inhand && ae && ae.tagName === 'INPUT' && VIEW.contains(ae) ? ae.id : null;
   const fn = V[r.v];
-  VIEW.innerHTML = fn ? fn(r.arg) : `${top('')}<div class="body"><div class="empty">Not here.</div></div>`;
+  VIEW.innerHTML = fn ? fn(r.arg) : `${top('')}<div class="body"><div class="empty">${T('Not here.')}</div></div>`;
   const chat = $('.chat', VIEW);
   if (chat) chat.scrollTop = chat.scrollHeight;
   if (typingId) {
@@ -286,7 +311,7 @@ function render(fresh) {
 function renderHome() {
   const now = new Date();
   const grid = [...Object.keys(APPS).filter((id) => !DOCK.includes(id)), ...Object.keys(S.extApps)].filter(appOn);
-  const app = (id) => `<button class="app" data-app="${esc(id)}">${icon(id, badgeOf(id))}<span>${esc((APPS[id] || S.extApps[id]).label)}</span></button>`;
+  const app = (id) => `<button class="app" data-app="${esc(id)}">${icon(id, badgeOf(id))}<span>${esc(APPS[id] ? T(APPS[id].label) : S.extApps[id].label)}</span></button>`;
   HOME.innerHTML = `<div class="glance"><b>${esc(dateStr(now))}</b><span>${esc((S.me && S.me.number) || '')}</span></div>
     <div class="grid">${grid.map(app).join('')}</div>
     <div class="dock"><div class="search" aria-hidden="true">${svg('search')}<b>${esc((S.me && S.me.os && S.me.os.brand) || 'HEADKNOCKA Lite')}</b></div>
@@ -305,15 +330,15 @@ function renderLock() {
   const clock = `<div class="ltime ${style}">${clockInner(t)}</div>`;
   LOCK.innerHTML = `${clock}<div class="ldate">${esc(dateStr(now))}</div>
     <div class="lnotes">${S.notes.slice(0, 3).map(noteHtml).join('')}</div>
-    <button class="unlock" data-unlock>${svg('unlock')}<span>Press ${KEY('Enter', 'A')} to unlock</span></button>`;
+    <button class="unlock" data-unlock>${svg('unlock')}<span>${T('Press {key} to unlock', { key: KEY('Enter', 'A') })}</span></button>`;
 }
 function shade(on) {
   SHADE.classList.toggle('on', on);
   if (on) {
     const p = S.prefs;
-    SHADE.innerHTML = `<div class="qs"><button class="${p.dark !== false ? 'on' : ''}" data-qs="dark">${svg('moon')}Dark theme</button><button class="${p.dnd ? 'on' : ''}" data-qs="dnd">${svg('dnd')}Do not disturb</button></div>
-      <div class="notes">${S.notes.length ? S.notes.map(noteHtml).join('') : `<div class="empty">${svg('bell')}No notifications</div>`}</div>
-      ${S.notes.length ? '<button class="btn tonal" data-qs="clear">Clear all</button>' : ''}`;
+    SHADE.innerHTML = `<div class="qs"><button class="${p.dark !== false ? 'on' : ''}" data-qs="dark">${svg('moon')}${T('Dark theme')}</button><button class="${p.dnd ? 'on' : ''}" data-qs="dnd">${svg('dnd')}${T('Do not disturb')}</button></div>
+      <div class="notes">${S.notes.length ? S.notes.map(noteHtml).join('') : `<div class="empty">${svg('bell')}${T('No notifications')}</div>`}</div>
+      ${S.notes.length ? `<button class="btn tonal" data-qs="clear">${T('Clear all')}</button>` : ''}`;
     focusFirst();
   } else if (S.layer === 'home') focusFirst();
   applyLook();
@@ -355,20 +380,20 @@ function openNote(id) {
 // ---------- the screens ----------
 // Phone
 V.phone = () => {
-  const tabs = [['keypad', 'Keypad', 'dial'], ['recents', 'Recents', 'clock'], ['contacts', 'Contacts', 'people']];
+  const tabs = [['keypad', T('Keypad'), 'dial'], ['recents', T('Recents'), 'clock'], ['contacts', T('Contacts'), 'people']];
   let body = '';
   if (S.tab === 'keypad') {
     const keys = [['1', ''], ['2', 'ABC'], ['3', 'DEF'], ['4', 'GHI'], ['5', 'JKL'], ['6', 'MNO'], ['7', 'PQRS'], ['8', 'TUV'], ['9', 'WXYZ'], ['', ''], ['0', '+'], ['', '']];
     const shown = S.dial ? fmtNum(S.dial) : '';
     const named = S.dial.length === 10 ? contactName(S.dial) : null;
-    body = `<div class="dialed${shown ? '' : ' none'}">${shown ? esc(shown) : 'Enter a number'}</div>
+    body = `<div class="dialed${shown ? '' : ' none'}">${shown ? esc(shown) : T('Enter a number')}</div>
       <div class="amtto" style="min-height:24px">${named ? esc(named) : ''}</div>
-      <div class="keys">${keys.map(([k, l], i) => k ? `<button class="key" data-dial="${k}">${k}<small>${l || '&nbsp;'}</small></button>` : i === 11 ? `<button class="key" data-dial="del" aria-label="Delete" style="background:none">${svg('backsp')}</button>` : '<span></span>').join('')}</div>
-      <div class="callrow"><button class="round" data-call-dial aria-label="Call" ${S.dial.length >= 7 ? '' : 'disabled'}>${svg('call')}</button></div>`;
+      <div class="keys">${keys.map(([k, l], i) => k ? `<button class="key" data-dial="${k}">${k}<small>${l || '&nbsp;'}</small></button>` : i === 11 ? `<button class="key" data-dial="del" aria-label="${T('Delete')}" style="background:none">${svg('backsp')}</button>` : '<span></span>').join('')}</div>
+      <div class="callrow"><button class="round" data-call-dial aria-label="${T('Call')}" ${S.dial.length >= 7 ? '' : 'disabled'}>${svg('call')}</button></div>`;
   } else if (S.tab === 'recents') {
     const list = arr(S.me && S.me.recents);
-    body = list.length ? `<div class="list">${list.map((r) => `<button class="row" data-call="${esc(r.digits)}">${avatar(r.name, r.digits)}<span class="mid"><b style="${r.kind === 'missed' ? 'color:var(--bad)' : ''}">${esc(r.name || r.number)}</b><span>${svg(r.kind === 'missed' ? 'missed' : r.kind === 'in' ? 'callin' : 'callout')} ${r.kind === 'missed' ? 'Missed' : r.kind === 'in' ? 'Incoming' : 'Outgoing'}${r.secs ? ' · ' + dur(r.secs) : ''}</span></span><span class="end">${esc(when(r.at))}</span></button>`).join('')}</div>`
-      : `<div class="empty">${svg('clock')}No recent calls</div>`;
+    body = list.length ? `<div class="list">${list.map((r) => `<button class="row" data-call="${esc(r.digits)}">${avatar(r.name, r.digits)}<span class="mid"><b style="${r.kind === 'missed' ? 'color:var(--bad)' : ''}">${esc(r.name || r.number)}</b><span>${svg(r.kind === 'missed' ? 'missed' : r.kind === 'in' ? 'callin' : 'callout')} ${T(r.kind === 'missed' ? 'Missed' : r.kind === 'in' ? 'Incoming' : 'Outgoing')}${r.secs ? ' · ' + dur(r.secs) : ''}</span></span><span class="end">${esc(when(r.at))}</span></button>`).join('')}</div>`
+      : `<div class="empty">${svg('clock')}${T('No recent calls')}</div>`;
   } else {
     body = contactList('call');
   }
@@ -377,14 +402,14 @@ V.phone = () => {
 };
 V.call = () => {
   const c = S.call;
-  if (!c) return `${top('')}<div class="body"><div class="empty">Call ended</div></div>`;
+  if (!c) return `${top('')}<div class="body"><div class="empty">${T('Call ended')}</div></div>`;
   const name = who(c.digits);
-  const st = c.state === 'ringing' ? 'Incoming call' : c.state === 'calling' ? 'Calling…' : '';
+  const st = c.state === 'ringing' ? T('Incoming call') : c.state === 'calling' ? T('Calling…') : '';
   return `<div class="callpg">${avatar(contactName(c.digits), c.digits, true)}<div class="who">${esc(name)}</div>
     <div class="st">${c.state === 'live' ? `<span id="callTime">${dur(Math.floor(Date.now() / 1000 - S.callStarted))}</span>` : esc(st)}</div>
     ${contactName(c.digits) ? `<div class="st">${esc(fmtNum(c.digits))}</div>` : ''}
-    <div class="callrow">${c.state === 'ringing' ? `<button class="round red" data-hangup aria-label="Decline">${svg('end')}</button><button class="round" data-answer aria-label="Answer">${svg('call')}</button>` : `<button class="round red" data-hangup aria-label="End call">${svg('end')}</button>`}</div>
-    <div class="hint">${c.state === 'ringing' ? 'Answer or decline' : 'End the call'} · or /hangup</div></div>`;
+    <div class="callrow">${c.state === 'ringing' ? `<button class="round red" data-hangup aria-label="${T('Decline')}">${svg('end')}</button><button class="round" data-answer aria-label="${T('Answer')}">${svg('call')}</button>` : `<button class="round red" data-hangup aria-label="${T('End call')}">${svg('end')}</button>`}</div>
+    <div class="hint">${T(c.state === 'ringing' ? 'Answer or decline · or /hangup' : 'End the call · or /hangup')}</div></div>`;
 };
 
 // Contacts
@@ -397,41 +422,43 @@ function contactList(action) {
     const head = L !== letter ? `<div class="sub">${esc((letter = L))}</div>` : '';
     return `${head}<button class="row" ${action === 'call' ? `data-call="${esc(c.digits)}"` : action === 'pick' ? `data-pick="${esc(c.digits)}"` : action === 'text' ? `data-chat="${esc(c.digits)}"` : `data-go="contact" data-arg="${esc(c.digits)}"`}>${avatar(c.name, c.digits)}<span class="mid"><b>${esc(c.name)}</b><span>${esc(c.number)}</span></span></button>`;
   }).join('');
-  return `<input class="fld" id="fQ" data-d="q" data-live placeholder="Search contacts" value="${esc(S.draft.q || '')}" maxlength="30">
-    ${rows || `<div class="empty">${svg('people')}${q ? 'No one by that name' : 'No contacts yet'}</div>`}`;
+  return `<input class="fld" id="fQ" data-d="q" data-live placeholder="${T('Search contacts')}" value="${esc(S.draft.q || '')}" maxlength="30">
+    ${rows || `<div class="empty">${svg('people')}${T(q ? 'No one by that name' : 'No contacts yet')}</div>`}`;
 }
-V.contacts = () => `${top('Contacts', { right: `<button class="ib" data-go="editc" data-arg="" aria-label="New contact">${svg('add')}</button>` })}<div class="body">
-  <button class="row" data-go="mycard" style="border-radius:24px;margin-bottom:6px">${avatar(S.me && S.me.name, S.me && S.me.digits)}<span class="mid"><b>${esc((S.me && S.me.name) || 'Me')}</b><span>My number · ${esc((S.me && S.me.number) || '')}</span></span>${svg('chev', 'lead')}</button>
+V.contacts = () => `${top(T('Contacts'), { right: `<button class="ib" data-go="editc" data-arg="" aria-label="${T('New contact')}">${svg('add')}</button>` })}<div class="body">
+  <button class="row" data-go="mycard" style="border-radius:24px;margin-bottom:6px">${avatar(S.me && S.me.name, S.me && S.me.digits)}<span class="mid"><b>${esc((S.me && S.me.name) || T('Me'))}</b><span>${T('My number')} · ${esc((S.me && S.me.number) || '')}</span></span>${svg('chev', 'lead')}</button>
   ${contactList('open')}</div>`;
 V.mycard = () => `${top('')}<div class="body"><div class="hero">${avatar(S.me && S.me.name, S.me && S.me.digits, true)}<b>${esc((S.me && S.me.name) || '')}</b><span>${esc((S.me && S.me.number) || '')}</span></div>
-  <button class="btn" data-share>${svg('share')} Share my number</button><div class="foot">Gives your number to the closest person within a few steps.</div></div>`;
+  <button class="btn" data-share>${svg('share')} ${T('Share my number')}</button><div class="foot">${T('Gives your number to the closest person within a few steps.')}</div></div>`;
 V.contact = (digits) => {
   const name = contactName(digits);
-  if (!name) return `${top('')}<div class="body"><div class="empty">That contact is gone.</div></div>`;
-  const pay = appOn('wallet') ? `<button class="act" data-paystart="${esc(digits)}"><span class="c">${svg('wallet')}</span>Pay</button>` : '';
-  return `${top('', { right: `<button class="ib" data-go="editc" data-arg="${esc(digits)}" aria-label="Edit">${svg('edit')}</button>` })}<div class="body">
+  if (!name) return `${top('')}<div class="body"><div class="empty">${T('That contact is gone.')}</div></div>`;
+  const pay = appOn('wallet') ? `<button class="act" data-paystart="${esc(digits)}"><span class="c">${svg('wallet')}</span>${T('Pay')}</button>` : '';
+  return `${top('', { right: `<button class="ib" data-go="editc" data-arg="${esc(digits)}" aria-label="${T('Edit')}">${svg('edit')}</button>` })}<div class="body">
     <div class="hero">${avatar(name, digits, true)}<b>${esc(name)}</b><span>${esc(fmtNum(digits))}</span></div>
-    <div class="acts"><button class="act" data-call="${esc(digits)}"><span class="c">${svg('call')}</span>Call</button><button class="act" data-chat="${esc(digits)}"><span class="c">${svg('chat')}</span>Text</button>${pay}</div>
-    <div class="list"><button class="row danger" data-delc="${esc(digits)}">${S.draft.sure === digits ? 'Press again to delete' : 'Delete contact'}</button></div></div>`;
+    <div class="acts"><button class="act" data-call="${esc(digits)}"><span class="c">${svg('call')}</span>${T('Call')}</button><button class="act" data-chat="${esc(digits)}"><span class="c">${svg('chat')}</span>${T('Text')}</button>${pay}</div>
+    <div class="list"><button class="row danger" data-delc="${esc(digits)}">${T(S.draft.sure === digits ? 'Press again to delete' : 'Delete contact')}</button></div></div>`;
 };
 V.editc = (digits) => {
   if (S.draft.name === undefined) { S.draft.name = digits ? contactName(digits) || '' : ''; S.draft.num = digits ? fmtNum(digits) : (S.draft.num || ''); }
-  return `${top(digits ? 'Edit contact' : 'New contact')}<div class="body">
-    <div class="lbl">Name</div><input class="fld" id="fName" data-d="name" data-enter="next" maxlength="32" value="${esc(S.draft.name)}" placeholder="Name">
-    <div class="lbl">Phone number</div><input class="fld" id="fNum" inputmode="numeric" data-d="num" data-enter="saveContact" maxlength="20" value="${esc(S.draft.num)}" placeholder="(305) 555-0123">
-    <button class="btn" data-do="saveContact">${svg('check')} Save</button></div>`;
+  return `${top(T(digits ? 'Edit contact' : 'New contact'))}<div class="body">
+    <div class="lbl">${T('Name')}</div><input class="fld" id="fName" data-d="name" data-enter="next" maxlength="32" value="${esc(S.draft.name)}" placeholder="${T('Name')}">
+    <div class="lbl">${T('Phone number')}</div><input class="fld" id="fNum" inputmode="numeric" data-d="num" data-enter="saveContact" maxlength="20" value="${esc(S.draft.num)}" placeholder="(305) 555-0123">
+    <button class="btn" data-do="saveContact">${svg('check')} ${T('Save')}</button></div>`;
 };
 
 // Messages
+// The server keeps "You: ..." for the last text you sent.
+const lastText = (t) => String(t || '').replace(/^You: /, T('You: '));
 V.messages = () => {
   const list = arr(S.me && S.me.chats);
-  return `${top('Messages', { big: true, noBack: false })}<div class="body">${list.length ? `<div class="list">${list.map((c) => `<button class="row${c.unread > 0 ? ' unread' : ''}" data-chat="${esc(c.digits)}">${avatar(c.name, c.digits)}<span class="mid"><b>${esc(c.name || c.number)}</b><span>${esc(c.last)}</span></span><span class="end">${esc(when(c.at))}${c.unread > 0 ? `<span class="dot">${c.unread}</span>` : ''}</span></button>`).join('')}</div>`
-    : `<div class="empty">${svg('chat')}No conversations yet</div>`}</div>
-    <button class="fab" data-go="newchat">${svg('chat')}Start chat</button>`;
+  return `${top(T('Messages'), { big: true, noBack: false })}<div class="body">${list.length ? `<div class="list">${list.map((c) => `<button class="row${c.unread > 0 ? ' unread' : ''}" data-chat="${esc(c.digits)}">${avatar(c.name, c.digits)}<span class="mid"><b>${esc(c.name || c.number)}</b><span>${esc(lastText(c.last))}</span></span><span class="end">${esc(when(c.at))}${c.unread > 0 ? `<span class="dot">${c.unread}</span>` : ''}</span></button>`).join('')}</div>`
+    : `<div class="empty">${svg('chat')}${T('No conversations yet')}</div>`}</div>
+    <button class="fab" data-go="newchat">${svg('chat')}${T('Start chat')}</button>`;
 };
-V.newchat = () => `${top('New conversation')}<div class="body">
-  <div class="lbl">To</div><input class="fld" id="fTo" inputmode="numeric" data-d="to" data-enter="startChat" maxlength="20" value="${esc(S.draft.to || '')}" placeholder="Type a number">
-  <button class="btn tonal" data-do="startChat">Start</button>${arr(S.me && S.me.contacts).length ? `<div class="sub">Contacts</div>${contactList('text')}` : ''}</div>`;
+V.newchat = () => `${top(T('New conversation'))}<div class="body">
+  <div class="lbl">${T('To')}</div><input class="fld" id="fTo" inputmode="numeric" data-d="to" data-enter="startChat" maxlength="20" value="${esc(S.draft.to || '')}" placeholder="${T('Type a number')}">
+  <button class="btn tonal" data-do="startChat">${T('Start')}</button>${arr(S.me && S.me.contacts).length ? `<div class="sub">${T('Contacts')}</div>${contactList('text')}` : ''}</div>`;
 V.chat = (digits) => {
   const name = contactName(digits);
   const list = S.thread.digits === digits ? S.thread.list : null;
@@ -441,131 +468,138 @@ V.chat = (digits) => {
     if (day !== lastDay) { rows += `<div class="day">${esc(day)}</div>`; lastDay = day; }
     rows += `<div class="bub ${m.mine ? 'me' : 'them'}">${esc(m.body)}</div>`;
   }
-  const right = `<button class="ib" data-call="${esc(digits)}" aria-label="Call">${svg('call')}</button>${name ? '' : `<button class="ib" data-go="editc" data-arg="" data-num="${esc(digits)}" aria-label="Add contact">${svg('add')}</button>`}`;
-  return `${top(name || fmtNum(digits), { right })}<div class="chat">${list === null ? loading : rows || '<div class="empty">Say hi.</div>'}</div>
-    <div class="compose"><input class="fld" id="fMsg" data-d="msg" data-enter="sendMsg" data-stay maxlength="300" value="${esc(S.draft.msg || '')}" placeholder="Text message"><button class="ib" data-do="sendMsg" aria-label="Send">${svg('send')}</button></div>`;
+  const right = `<button class="ib" data-call="${esc(digits)}" aria-label="${T('Call')}">${svg('call')}</button>${name ? '' : `<button class="ib" data-go="editc" data-arg="" data-num="${esc(digits)}" aria-label="${T('Add contact')}">${svg('add')}</button>`}`;
+  return `${top(name || fmtNum(digits), { right })}<div class="chat">${list === null ? loading() : rows || `<div class="empty">${T('Say hi.')}</div>`}</div>
+    <div class="compose"><input class="fld" id="fMsg" data-d="msg" data-enter="sendMsg" data-stay maxlength="300" value="${esc(S.draft.msg || '')}" placeholder="${T('Text message')}"><button class="ib" data-do="sendMsg" aria-label="${T('Send')}">${svg('send')}</button></div>`;
 };
 
 // Wallet
 V.wallet = () => {
   const m = S.me || {};
   const h = S.hist;
-  const rows = h === null ? loading : arr(h).length ? `<div class="list">${arr(h).map((t) => `<div class="row"><span class="mid"><b>${esc(t.reason || 'Payment')}</b><span>${esc(when(t.at))}</span></span><span class="end"><b class="${t.delta >= 0 ? 'plus' : ''}" style="font-size:19px">${t.delta >= 0 ? '+' : ''}${money(t.delta)}</b></span></div>`).join('')}</div>` : '<div class="empty">No payments yet</div>';
-  return `${top('Wallet')}<div class="body"><div class="card"><span>${esc((m.os && m.os.bankName) || 'Bank')}</span><b>${m.bank == null ? '—' : money(m.bank)}</b><small>Cash ${m.cash == null ? '—' : money(m.cash)}</small></div>
-    <button class="btn" data-go="paypick">${svg('send')} Send money</button><div class="sub">Recent activity</div>${rows}</div>`;
+  const rows = h === null ? loading() : arr(h).length ? `<div class="list">${arr(h).map((t) => `<div class="row"><span class="mid"><b>${esc(t.reason || T('Payment'))}</b><span>${esc(when(t.at))}</span></span><span class="end"><b class="${t.delta >= 0 ? 'plus' : ''}" style="font-size:19px">${t.delta >= 0 ? '+' : ''}${money(t.delta)}</b></span></div>`).join('')}</div>` : `<div class="empty">${T('No payments yet')}</div>`;
+  return `${top(T('Wallet'))}<div class="body"><div class="card"><span>${esc((m.os && m.os.bankName && T(m.os.bankName)) || T('Bank'))}</span><b>${m.bank == null ? '—' : money(m.bank)}</b><small>${T('Cash')} ${m.cash == null ? '—' : money(m.cash)}</small></div>
+    <button class="btn" data-go="paypick">${svg('send')} ${T('Send money')}</button><div class="sub">${T('Recent activity')}</div>${rows}</div>`;
 };
-V.paypick = () => `${top('Send to')}<div class="body"><div class="lbl">Phone number</div><input class="fld" id="fPayTo" inputmode="numeric" data-d="payto" data-enter="payTo" maxlength="20" value="${esc(S.draft.payto || '')}" placeholder="Type a number">
-  <button class="btn tonal" data-do="payTo">Next</button>${arr(S.me && S.me.contacts).length ? `<div class="sub">Contacts</div>${contactList('pick')}` : ''}</div>`;
+V.paypick = () => `${top(T('Send to'))}<div class="body"><div class="lbl">${T('Phone number')}</div><input class="fld" id="fPayTo" inputmode="numeric" data-d="payto" data-enter="payTo" maxlength="20" value="${esc(S.draft.payto || '')}" placeholder="${T('Type a number')}">
+  <button class="btn tonal" data-do="payTo">${T('Next')}</button>${arr(S.me && S.me.contacts).length ? `<div class="sub">${T('Contacts')}</div>${contactList('pick')}` : ''}</div>`;
 V.payok = () => {
   const p = S.pay || { amt: '' };
   const amt = +p.amt || 0;
-  return `${top('Review')}<div class="body"><div class="amt">${money(amt)}</div><div class="amtto">to ${esc(who(p.digits))} · from your bank</div>
-    <button class="btn" data-do="paySend" ${p.sending ? 'disabled' : ''}>${p.sending ? 'Sending…' : 'Send ' + money(amt)}</button><button class="btn text" data-back>Change</button></div>`;
+  return `${top(T('Review'))}<div class="body"><div class="amt">${money(amt)}</div><div class="amtto">${T('to {name} · from your bank', { name: esc(who(p.digits)) })}</div>
+    <button class="btn" data-do="paySend" ${p.sending ? 'disabled' : ''}>${p.sending ? T('Sending…') : T('Send {amount}', { amount: money(amt) })}</button><button class="btn text" data-back>${T('Change')}</button></div>`;
 };
 V.pay = () => {
   const p = S.pay || { amt: '' };
   const amt = +p.amt || 0;
   const k = (d) => `<button class="key" data-amt="${d}">${d}</button>`;
-  return `${top('Amount')}<div class="body"><div class="amt">${money(amt)}</div><div class="amtto">to ${esc(who(p.digits))} · bank ${S.me && S.me.bank != null ? money(S.me.bank) : '—'}</div>
-    <div class="keys">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(k).join('')}<button class="key" data-amt="00">00</button>${k(0)}<button class="key" data-amt="del" style="background:none" aria-label="Delete">${svg('backsp')}</button></div>
-    <button class="btn" data-do="payReview" ${amt >= 1 ? '' : 'disabled'}>Review</button></div>`;
+  return `${top(T('Amount'))}<div class="body"><div class="amt">${money(amt)}</div><div class="amtto">${T('to {name} · bank {amount}', { name: esc(who(p.digits)), amount: S.me && S.me.bank != null ? money(S.me.bank) : '—' })}</div>
+    <div class="keys">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(k).join('')}<button class="key" data-amt="00">00</button>${k(0)}<button class="key" data-amt="del" style="background:none" aria-label="${T('Delete')}">${svg('backsp')}</button></div>
+    <button class="btn" data-do="payReview" ${amt >= 1 ? '' : 'disabled'}>${T('Review')}</button></div>`;
 };
 
 // Properties and Garage (HEADKNOCKA-HOUSING)
 const house = (what, arg, close) => post('house', { what, arg, close: !!close });
 V.props = () => {
   const st = S.house.state;
-  const seg = `<div class="seg">${[['mine', 'My places'], ['sale', 'For sale'], ['rent', 'For rent']].map(([k, l]) => `<button class="${S.ptab === k ? 'on' : ''}" data-ptab="${k}">${l}</button>`).join('')}</div>`;
-  if (!st) return `${top('Properties')}<div class="body">${seg}${loading}</div>`;
+  const seg = `<div class="seg">${[['mine', T('My places')], ['sale', T('For sale')], ['rent', T('For rent')]].map(([k, l]) => `<button class="${S.ptab === k ? 'on' : ''}" data-ptab="${k}">${l}</button>`).join('')}</div>`;
+  if (!st) return `${top(T('Properties'))}<div class="body">${seg}${loading()}</div>`;
   const list = arr(st[S.ptab]).map((p) => {
-    const pill = p.mine ? (p.mode === 'rent' ? '<span class="pill warn">Renting</span>' : '<span class="pill ok">Owned</span>') : p.key ? '<span class="pill p">Key</span>' : '';
-    const price = S.ptab === 'rent' ? `${money(p.rent)}/wk` : S.ptab === 'sale' ? money(p.price) : '';
+    const pill = p.mine ? (p.mode === 'rent' ? `<span class="pill warn">${T('Renting')}</span>` : `<span class="pill ok">${T('Owned')}</span>`) : p.key ? `<span class="pill p">${T('Key')}</span>` : '';
+    const price = S.ptab === 'rent' ? T('{amount}/wk', { amount: money(p.rent) }) : S.ptab === 'sale' ? money(p.price) : '';
     return `<button class="row" data-go="prop" data-arg="${esc(p.id)}"><span class="ico" style="--a:#ff7aa2;--b:#d6336c;width:54px;height:54px">${svg('house')}</span><span class="mid"><b>${esc(p.name)}</b><span>${esc([p.area, p.kind].filter(Boolean).join(' · '))}</span></span><span class="end">${price ? `<b style="color:var(--fg);font-size:18px">${price}</b>` : pill}</span></button>`;
   }).join('');
-  const empty = { mine: 'You have no places yet.<br>Look under For sale or For rent.', sale: 'Nothing for sale right now.', rent: 'Nothing for rent right now.' }[S.ptab];
-  return `${top('Properties')}<div class="body">${seg}${list ? `<div class="list">${list}</div>` : `<div class="empty">${svg('house')}${empty}</div>`}</div>`;
+  const empty = T({ mine: 'You have no places yet.<br>Look under For sale or For rent.', sale: 'Nothing for sale right now.', rent: 'Nothing for rent right now.' }[S.ptab]);
+  return `${top(T('Properties'))}<div class="body">${seg}${list ? `<div class="list">${list}</div>` : `<div class="empty">${svg('house')}${empty}</div>`}</div>`;
 };
 function findProp(id) { const st = S.house.state || {}; for (const k of ['mine', 'sale', 'rent']) { const p = arr(st[k]).find((x) => String(x.id) === String(id)); if (p) return p; } return null; }
 V.prop = (id) => {
   const p = findProp(id);
-  if (!p) return `${top('')}<div class="body"><div class="empty">That place is gone.</div></div>`;
-  const facts = [`${p.doors} door${p.doors === 1 ? '' : 's'}`, `${p.storage} kg storage`, p.garage ? 'Garage' : 'No garage'];
-  const rows = [`<button class="row" data-house="waypoint" data-arg="${esc(p.id)}">${svg('pin', 'lead')}<span class="mid"><b>Set waypoint</b></span></button>`];
+  if (!p) return `${top('')}<div class="body"><div class="empty">${T('That place is gone.')}</div></div>`;
+  const facts = [T(p.doors === 1 ? '1 door' : '{n} doors', { n: p.doors }), T('{n} kg storage', { n: p.storage }), T(p.garage ? 'Garage' : 'No garage')];
+  const rows = [`<button class="row" data-house="waypoint" data-arg="${esc(p.id)}">${svg('pin', 'lead')}<span class="mid"><b>${T('Set waypoint')}</b></span></button>`];
   if (p.mine || p.key) {
-    rows.push(`<button class="row" data-house="lock" data-arg="${esc(p.id)}">${svg('lock', 'lead')}<span class="mid"><b>Lock all doors</b><span>${p.locked} of ${p.doors} locked</span></span></button>`);
-    rows.push(`<button class="row" data-house="unlock" data-arg="${esc(p.id)}">${svg('unlock', 'lead')}<span class="mid"><b>Unlock all doors</b></span></button>`);
+    rows.push(`<button class="row" data-house="lock" data-arg="${esc(p.id)}">${svg('lock', 'lead')}<span class="mid"><b>${T('Lock all doors')}</b><span>${T('{n} of {all} locked', { n: p.locked, all: p.doors })}</span></span></button>`);
+    rows.push(`<button class="row" data-house="unlock" data-arg="${esc(p.id)}">${svg('unlock', 'lead')}<span class="mid"><b>${T('Unlock all doors')}</b></span></button>`);
   }
   let extra = '';
   if (p.mine) {
     const keys = arr(p.keys).map((k) => k.name).join(', ');
-    rows.push(`<button class="row" data-house="keys" data-arg="${esc(p.id)}" data-close="1">${svg('key', 'lead')}<span class="mid"><b>Keys</b><span>${esc(keys || 'Nobody else has a key')}</span></span>${svg('chev', 'lead')}</button>`);
-    extra = `<div class="list" style="margin-top:14px"><button class="row danger" data-house="sell" data-arg="${esc(p.id)}" data-close="1">${p.mode === 'rent' ? 'Move out' : 'Sell (70% back)'}</button></div>`;
+    rows.push(`<button class="row" data-house="keys" data-arg="${esc(p.id)}" data-close="1">${svg('key', 'lead')}<span class="mid"><b>${T('Keys')}</b><span>${esc(keys || T('Nobody else has a key'))}</span></span>${svg('chev', 'lead')}</button>`);
+    extra = `<div class="list" style="margin-top:14px"><button class="row danger" data-house="sell" data-arg="${esc(p.id)}" data-close="1">${T(p.mode === 'rent' ? 'Move out' : 'Sell (70% back)')}</button></div>`;
   } else if (!p.key) {
-    extra = `${p.price > 0 ? `<button class="btn" data-house="buy" data-arg="${esc(p.id)}" data-close="1">Buy for ${money(p.price)}</button>` : ''}${p.rent > 0 ? `<button class="btn tonal" data-house="rent" data-arg="${esc(p.id)}" data-close="1">Rent for ${money(p.rent)}/wk</button>` : ''}<div class="foot">Bank: ${esc((S.house.state || {}).bank || '-')}</div>`;
+    extra = `${p.price > 0 ? `<button class="btn" data-house="buy" data-arg="${esc(p.id)}" data-close="1">${T('Buy for {amount}', { amount: money(p.price) })}</button>` : ''}${p.rent > 0 ? `<button class="btn tonal" data-house="rent" data-arg="${esc(p.id)}" data-close="1">${T('Rent for {amount}/wk', { amount: money(p.rent) })}</button>` : ''}<div class="foot">${T('Bank')}: ${esc((S.house.state || {}).bank || '-')}</div>`;
   }
-  const pill = p.mine ? (p.mode === 'rent' ? `<span class="pill warn">Renting${p.paidUntil ? ' · paid to ' + esc(p.paidUntil) : ''}</span>` : '<span class="pill ok">Owned</span>') : p.key ? '<span class="pill p">You have a key</span>' : '';
+  const pill = p.mine ? (p.mode === 'rent' ? `<span class="pill warn">${T('Renting')}${p.paidUntil ? ' · ' + T('paid to {date}', { date: esc(p.paidUntil) }) : ''}</span>` : `<span class="pill ok">${T('Owned')}</span>`) : p.key ? `<span class="pill p">${T('You have a key')}</span>` : '';
   return `${top('')}<div class="body"><div class="hero"><span class="ico" style="--a:#ff7aa2;--b:#d6336c;width:120px;height:120px">${svg('house')}</span><b>${esc(p.name)}</b><span>${esc([p.area, p.kind].filter(Boolean).join(' · '))}</span></div>
     <div class="pills">${pill}${facts.map((f) => `<span class="pill">${esc(f)}</span>`).join('')}</div><div class="list">${rows.join('')}</div>${extra}</div>`;
 };
-const carPill = (c) => c.state === 'out' ? '<span class="pill warn">Out</span>' : c.state === 'impound' ? '<span class="pill bad">Impound</span>' : '<span class="pill ok">Parked</span>';
+const carPill = (c) => c.state === 'out' ? `<span class="pill warn">${T('Out')}</span>` : c.state === 'impound' ? `<span class="pill bad">${T('Impound')}</span>` : `<span class="pill ok">${T('Parked')}</span>`;
 V.garage = () => {
   const cars = S.house.cars;
   const rows = cars === null ? '' : arr(cars).map((c) => `<button class="row" data-go="car" data-arg="${esc(c.id)}"><span class="ico" style="--a:#7c8db5;--b:#3b4a6b;width:54px;height:54px">${svg('car')}</span><span class="mid"><b>${esc(c.label)}</b><span>${esc(c.plate)} · ${esc(c.where)}</span></span><span class="end">${carPill(c)}</span></button>`).join('');
-  return `${top('Garage')}<div class="body">${cars === null ? loading : rows ? `<div class="list">${rows}</div>` : `<div class="empty">${svg('car')}You have no vehicles yet</div>`}</div>`;
+  return `${top(T('Garage'))}<div class="body">${cars === null ? loading() : rows ? `<div class="list">${rows}</div>` : `<div class="empty">${svg('car')}${T('You have no vehicles yet')}</div>`}</div>`;
 };
 V.car = (id) => {
   const c = arr(S.house.cars).find((x) => String(x.id) === String(id));
-  if (!c) return `${top('')}<div class="body"><div class="empty">That vehicle is gone.</div></div>`;
+  if (!c) return `${top('')}<div class="body"><div class="empty">${T('That vehicle is gone.')}</div></div>`;
   return `${top('')}<div class="body"><div class="hero"><span class="ico" style="--a:#7c8db5;--b:#3b4a6b;width:120px;height:120px">${svg('car')}</span><b>${esc(c.label)}</b><span>${esc(c.plate)}</span></div>
     <div class="pills">${carPill(c)}${c.state === 'out' ? '' : `<span class="pill">${esc(c.where)}</span>`}</div>
-    <div class="list"><button class="row" data-house="carwaypoint" data-num="${esc(c.id)}">${svg('pin', 'lead')}<span class="mid"><b>Set waypoint</b></span></button></div>
-    ${c.state === 'out' ? `<button class="btn" data-house="recall" data-num="${esc(c.id)}" data-close="1">Bring it back to the garage · $250</button>` : ''}</div>`;
+    <div class="list"><button class="row" data-house="carwaypoint" data-num="${esc(c.id)}">${svg('pin', 'lead')}<span class="mid"><b>${T('Set waypoint')}</b></span></button></div>
+    ${c.state === 'out' ? `<button class="btn" data-house="recall" data-num="${esc(c.id)}" data-close="1">${T('Bring it back to the garage')} · $250</button>` : ''}</div>`;
 };
 
 // Settings
 V.settings = () => {
   const p = S.prefs, os = (S.me && S.me.os) || {};
-  return `${top('Settings', { big: true })}<div class="body">
-    <div class="sub">Display</div><div class="list">
-      <button class="row" data-set="dark">${svg('moon', 'lead')}<span class="mid"><b>Dark theme</b></span><span class="sw${p.dark !== false ? ' on' : ''}"></span></button>
-      <button class="row" data-set="dnd">${svg('dnd', 'lead')}<span class="mid"><b>Do not disturb</b><span>No pop-ups; notifications still wait in the shade</span></span><span class="sw${p.dnd ? ' on' : ''}"></span></button></div>
-    <div class="sub">Colour</div><div class="swatches">${ACCENTS.map((c) => `<button style="background:${c}" data-accent="${c}" aria-label="Colour">${(p.accent || os.accent) === c ? svg('check') : ''}</button>`).join('')}</div>
-    <div class="sub">Wallpaper</div><div class="walls">${Object.keys(WALLS).map((w) => `<button style="background:${WALLS[w]}" data-wall="${w}" aria-label="${w}">${p.wall === w ? svg('check') : ''}</button>`).join('')}
-      <button class="custom" style="background:${p.wallUrl ? wallCss('custom', p.wallUrl) : 'var(--s2)'}" data-go="picurl" data-arg="wall">${p.wall === 'custom' ? svg('check') : svg('image')}<span>Your picture</span></button></div>
-    <div class="sub">Lock screen</div><div class="list">
-      <button class="row" data-set="lock">${svg('lock', 'lead')}<span class="mid"><b>Show the lock screen</b><span>Each time the phone comes out</span></span><span class="sw${p.lock ? ' on' : ''}"></span></button>
-      <button class="row" data-go="lockpg">${svg('image', 'lead')}<span class="mid"><b>Lock screen picture and clock</b><span>${esc(lockLabel())}</span></span>${svg('chev', 'lead')}</button></div>
-    <div class="sub">About</div><div class="list">
-      <div class="row">${svg('phoneic', 'lead')}<span class="mid"><b>${esc(os.brand || 'HEADKNOCKA Lite')}</b><span>My number · ${esc((S.me && S.me.number) || '')}</span></span></div>
-      <div class="row">${svg('info', 'lead')}<span class="mid"><b>HEADKNOCKA Phone Lite 1.0</b><span>Made by HEADKNOCKA Scripts</span></span></div></div></div>`;
+  return `${top(T('Settings'), { big: true })}<div class="body">
+    <div class="sub">${T('Display')}</div><div class="list">
+      <button class="row" data-set="dark">${svg('moon', 'lead')}<span class="mid"><b>${T('Dark theme')}</b></span><span class="sw${p.dark !== false ? ' on' : ''}"></span></button>
+      <button class="row" data-set="dnd">${svg('dnd', 'lead')}<span class="mid"><b>${T('Do not disturb')}</b><span>${T('No pop-ups; notifications still wait in the shade')}</span></span><span class="sw${p.dnd ? ' on' : ''}"></span></button></div>
+    <div class="sub">${T('Colour')}</div><div class="swatches">${ACCENTS.map((c) => `<button style="background:${c}" data-accent="${c}" aria-label="${T('Colour')}">${(p.accent || os.accent) === c ? svg('check') : ''}</button>`).join('')}</div>
+    <div class="sub">${T('Wallpaper')}</div><div class="walls">${Object.keys(WALLS).map((w) => `<button style="background:${WALLS[w]}" data-wall="${w}" aria-label="${w}">${p.wall === w ? svg('check') : ''}</button>`).join('')}
+      <button class="custom" style="background:${p.wallUrl ? wallCss('custom', p.wallUrl) : 'var(--s2)'}" data-go="picurl" data-arg="wall">${p.wall === 'custom' ? svg('check') : svg('image')}<span>${T('Your picture')}</span></button></div>
+    <div class="sub">${T('Lock screen')}</div><div class="list">
+      <button class="row" data-set="lock">${svg('lock', 'lead')}<span class="mid"><b>${T('Show the lock screen')}</b><span>${T('Each time the phone comes out')}</span></span><span class="sw${p.lock ? ' on' : ''}"></span></button>
+      <button class="row" data-go="lockpg">${svg('image', 'lead')}<span class="mid"><b>${T('Lock screen picture and clock')}</b><span>${esc(lockLabel())}</span></span>${svg('chev', 'lead')}</button></div>
+    <div class="sub">${T('Language')}</div><div class="list">
+      <button class="row" data-go="langpg">${svg('chat', 'lead')}<span class="mid"><b>${T('Language')}</b><span>${esc(p.lang && L10N[p.lang] ? L10N[p.lang].name : `${T('Automatic')} · ${L10N[lang].name}`)}</span></span>${svg('chev', 'lead')}</button></div>
+    <div class="sub">${T('About')}</div><div class="list">
+      <div class="row">${svg('phoneic', 'lead')}<span class="mid"><b>${esc(os.brand || 'HEADKNOCKA Lite')}</b><span>${T('My number')} · ${esc((S.me && S.me.number) || '')}</span></span></div>
+      <div class="row">${svg('info', 'lead')}<span class="mid"><b>HEADKNOCKA Phone Lite 1.3</b><span>${T('Made by {name}', { name: 'HEADKNOCKA Scripts' })}</span></span></div></div></div>`;
 };
 
-const CLOCKS = [['big', 'Big'], ['stack', 'Stacked'], ['slim', 'Slim']];
+V.langpg = () => {
+  const now = S.prefs.lang && L10N[S.prefs.lang] ? S.prefs.lang : 'auto';
+  const row = (k, name, sub) => `<button class="row" data-lang="${k}"><span class="mid"><b>${esc(name)}</b>${sub ? `<span>${esc(sub)}</span>` : ''}</span>${now === k ? svg('check', 'lead') : ''}</button>`;
+  return `${top(T('Language'))}<div class="body"><div class="list">${row('auto', T('Automatic'), T("Your PC's language"))}${Object.keys(L10N).map((k) => row(k, L10N[k].name)).join('')}</div></div>`;
+};
+const CLOCKS = [['big', 'Big'], ['stack', 'Stacked'], ['slim', 'Slim']]; // named through T
 function lockLabel() {
   const p = S.prefs;
-  const pic = !p.lockWall || p.lockWall === 'home' ? 'Same as home' : p.lockWall === 'custom' ? 'Your picture' : p.lockWall[0].toUpperCase() + p.lockWall.slice(1);
-  return `${pic} · ${(CLOCKS.find((c) => c[0] === (p.clock || 'big')) || CLOCKS[0])[1]} clock`;
+  const pic = !p.lockWall || p.lockWall === 'home' ? T('Same as home') : p.lockWall === 'custom' ? T('Your picture') : p.lockWall[0].toUpperCase() + p.lockWall.slice(1);
+  return `${pic} · ${T('{style} clock', { style: T((CLOCKS.find((c) => c[0] === (p.clock || 'big')) || CLOCKS[0])[1]) })}`;
 }
 V.lockpg = () => {
   const p = S.prefs, cur = p.lockWall || 'home';
-  return `${top('Lock screen')}<div class="body">
-    <div class="sub">Picture</div><div class="walls">
-      <button style="background:${wallCss(p.wall, p.wallUrl)}" data-lockwall="home">${cur === 'home' ? svg('check') : ''}<span>Same as home</span></button>
+  return `${top(T('Lock screen'))}<div class="body">
+    <div class="sub">${T('Picture')}</div><div class="walls">
+      <button style="background:${wallCss(p.wall, p.wallUrl)}" data-lockwall="home">${cur === 'home' ? svg('check') : ''}<span>${T('Same as home')}</span></button>
       ${Object.keys(WALLS).map((w) => `<button style="background:${WALLS[w]}" data-lockwall="${w}" aria-label="${w}">${cur === w ? svg('check') : ''}</button>`).join('')}
-      <button class="custom" style="background:${p.lockUrl ? wallCss('custom', p.lockUrl) : 'var(--s2)'}" data-go="picurl" data-arg="lock">${cur === 'custom' ? svg('check') : svg('image')}<span>Your picture</span></button></div>
-    <div class="sub">Clock</div><div class="seg">${CLOCKS.map(([k, l]) => `<button class="${(p.clock || 'big') === k ? 'on' : ''}" data-clock="${k}">${l}</button>`).join('')}</div>
-    <button class="btn tonal" data-preview>${svg('lock')} Preview</button></div>`;
+      <button class="custom" style="background:${p.lockUrl ? wallCss('custom', p.lockUrl) : 'var(--s2)'}" data-go="picurl" data-arg="lock">${cur === 'custom' ? svg('check') : svg('image')}<span>${T('Your picture')}</span></button></div>
+    <div class="sub">${T('Clock')}</div><div class="seg">${CLOCKS.map(([k, l]) => `<button class="${(p.clock || 'big') === k ? 'on' : ''}" data-clock="${k}">${T(l)}</button>`).join('')}</div>
+    <button class="btn tonal" data-preview>${svg('lock')} ${T('Preview')}</button></div>`;
 };
 V.picurl = (which) => {
   const p = S.prefs, url = which === 'lock' ? p.lockUrl : p.wallUrl;
   if (S.draft.url === undefined) S.draft.url = url || '';
   const st = url ? S.pics[url] : undefined;
-  const note = st === 'wait' ? 'Loading the picture…' : st === 'fail' ? "That link didn't load. Use a direct link to a picture (PNG, JPG, WebP)." : '';
-  return `${top(which === 'lock' ? 'Lock screen picture' : 'Wallpaper picture')}<div class="body">
-    <div class="lbl">Picture link (https)</div><input class="fld" id="fUrl" data-d="url" data-enter="picSave" maxlength="500" value="${esc(S.draft.url)}" placeholder="https://i.imgur.com/....png">
-    <button class="btn" data-do="picSave">${svg('check')} Use this picture</button>
-    ${url ? '<button class="btn red" data-do="picClear">Remove my picture</button>' : ''}
-    <div class="foot">${esc(note || 'Paste any picture link. It fills the screen.')}</div>
+  const note = st === 'wait' ? T('Loading the picture…') : st === 'fail' ? T("That link didn't load. Use a direct link to a picture (PNG, JPG, WebP).") : '';
+  return `${top(T(which === 'lock' ? 'Lock screen picture' : 'Wallpaper picture'))}<div class="body">
+    <div class="lbl">${T('Picture link (https)')}</div><input class="fld" id="fUrl" data-d="url" data-enter="picSave" maxlength="500" value="${esc(S.draft.url)}" placeholder="https://i.imgur.com/....png">
+    <button class="btn" data-do="picSave">${svg('check')} ${T('Use this picture')}</button>
+    ${url ? `<button class="btn red" data-do="picClear">${T('Remove my picture')}</button>` : ''}
+    <div class="foot">${esc(note || T('Paste any picture link. It fills the screen.'))}</div>
     ${url && pic(url) ? `<div class="picprev" style="background:${wallCss('custom', url)}"></div>` : ''}</div>`;
 };
 
@@ -573,10 +607,10 @@ V.picurl = (which) => {
 V.camera = () => {
   const ok = S.camOk;
   const body = ok === false
-    ? `<div class="empty">${svg('camera')}The camera needs the phone in your hand (FasterMP's phone camera).</div>`
-    : `<div class="camhint">${svg('camera')}<b>Press ${KEY('Enter', 'A')} to open the camera</b><span>${KEY('Enter', 'A')} takes a photo · ${KEY('Backspace', 'B')} comes back</span></div>`;
-  return `<div class="campg">${top('Camera', { right: `<button class="ib" data-go="photos" aria-label="Photos">${svg('image')}</button>` })}<div class="body">${body}</div>
-    ${ok === false ? '' : `<button class="shutter" data-shutter aria-label="Open the camera"><i></i></button>`}</div>`;
+    ? `<div class="empty">${svg('camera')}${T("The camera needs the phone in your hand (FasterMP's phone camera).")}</div>`
+    : `<div class="camhint">${svg('camera')}<b>${T('Press {key} to open the camera', { key: KEY('Enter', 'A') })}</b><span>${T('{a} takes a photo · {b} comes back', { a: KEY('Enter', 'A'), b: KEY('Backspace', 'B') })}</span></div>`;
+  return `<div class="campg">${top(T('Camera'), { right: `<button class="ib" data-go="photos" aria-label="${T('Photos')}">${svg('image')}</button>` })}<div class="body">${body}</div>
+    ${ok === false ? '' : `<button class="shutter" data-shutter aria-label="${T('Open the camera')}"><i></i></button>`}</div>`;
 };
 // A photo from the game (PNG): a JPEG for Photos and a small one for the grid, up in parts
 function gotShot(png) {
@@ -592,32 +626,32 @@ function gotShot(png) {
     const id = String(Date.now()), PART = 48000, n = Math.ceil(jpg.length / PART);
     for (let i = 0; i < n; i++) post('upload', { id, i: i + 1, n, s: jpg.slice(i * PART, (i + 1) * PART), thumb: i === 0 ? thumb : undefined });
     S.lastShot = thumb;
-    notify('photos', 'Photo taken', 'Saving it to Photos…');
+    notify('photos', T('Photo taken'), T('Saving it to Photos…'));
   };
   img.src = 'data:image/png;base64,' + png;
 }
 V.photos = () => {
   const list = S.photos;
-  if (list === null) return `${top('Photos')}<div class="body">${loading}</div>`;
+  if (list === null) return `${top(T('Photos'))}<div class="body">${loading()}</div>`;
   const want = list.filter((p) => !S.thumbs[p.id]).slice(0, 12).map((p) => p.id);
   if (want.length && !S.thumbAsked) { S.thumbAsked = true; ask('thumbs', { ids: want }); setTimeout(() => { S.thumbAsked = false; }, 3000); }
-  const tiles = list.map((p) => `<button class="ph" data-go="photo" data-arg="${p.id}" style="${S.thumbs[p.id] ? `background-image:url('${S.thumbs[p.id]}')` : ''}" aria-label="Photo"></button>`).join('');
-  return `${top('Photos', { right: appOn('camera') ? `<button class="ib" data-app="camera" aria-label="Camera">${svg('camera')}</button>` : '' })}<div class="body">
-    ${list.length ? `<div class="phgrid">${tiles}</div><div class="foot">${list.length} photo${list.length === 1 ? '' : 's'}</div>` : `<div class="empty">${svg('image')}No photos yet.<br>Take one with the Camera.</div>`}</div>`;
+  const tiles = list.map((p) => `<button class="ph" data-go="photo" data-arg="${p.id}" style="${S.thumbs[p.id] ? `background-image:url('${S.thumbs[p.id]}')` : ''}" aria-label="${T('Photo')}"></button>`).join('');
+  return `${top(T('Photos'), { right: appOn('camera') ? `<button class="ib" data-app="camera" aria-label="${T('Camera')}">${svg('camera')}</button>` : '' })}<div class="body">
+    ${list.length ? `<div class="phgrid">${tiles}</div><div class="foot">${T(list.length === 1 ? '1 photo' : '{n} photos', { n: list.length })}</div>` : `<div class="empty">${svg('image')}${T('No photos yet.<br>Take one with the Camera.')}</div>`}</div>`;
 };
 V.photo = (id) => {
   const url = 'photo:' + id, d = pic(url);
   const st = S.pics[url];
   return `<div class="photopg">${top(when((arr(S.photos).find((p) => String(p.id) === String(id)) || {}).at))}
-    <div class="photobig">${d ? `<img src="${d}" alt="">` : st === 'fail' ? '<div class="empty">That photo is gone.</div>' : loading}</div>
-    <div class="photoacts"><button class="act" data-setwall="${id}"><span class="c">${svg('image')}</span>Wallpaper</button><button class="act" data-setlock="${id}"><span class="c">${svg('lock')}</span>Lock screen</button><button class="act" data-delphoto="${id}"><span class="c" style="color:var(--bad)">${svg('del')}</span>${S.draft.sure === 'ph' + id ? 'Sure?' : 'Delete'}</button></div></div>`;
+    <div class="photobig">${d ? `<img src="${d}" alt="">` : st === 'fail' ? `<div class="empty">${T('That photo is gone.')}</div>` : loading()}</div>
+    <div class="photoacts"><button class="act" data-setwall="${id}"><span class="c">${svg('image')}</span>${T('Wallpaper')}</button><button class="act" data-setlock="${id}"><span class="c">${svg('lock')}</span>${T('Lock screen')}</button><button class="act" data-delphoto="${id}"><span class="c" style="color:var(--bad)">${svg('del')}</span>${S.draft.sure === 'ph' + id ? T('Sure?') : T('Delete')}</button></div></div>`;
 };
 
 // Apps from other resources: screens they send
 V.ext = (id) => {
   const app = S.extApps[id], e = S.ext[id];
   const sc = e && e.stack[e.stack.length - 1];
-  if (!sc) return `${top(app ? app.label : '')}<div class="body">${loading}</div>`;
+  if (!sc) return `${top(app ? app.label : '')}<div class="body">${loading()}</div>`;
   const t = (v, n) => esc(String(v ?? '').slice(0, n));
   const items = arr(sc.items).slice(0, 60).map((it, i) => `<button class="row" ${it.action ? `data-xitem="${i}"` : 'disabled'}><span class="mid"><b>${t(it.title, 80)}</b>${it.sub ? `<span>${t(it.sub, 120)}</span>` : ''}</span>${it.right ? `<span class="end">${t(it.right, 24)}</span>` : ''}${it.action ? svg('chev', 'lead') : ''}</button>`).join('');
   const btns = arr(sc.buttons).slice(0, 6).map((b, i) => `<button class="btn${b.style === 'ghost' ? ' tonal' : b.style === 'red' ? ' red' : ''}" data-xbtn="${i}">${t(b.label, 40)}</button>`).join('');
@@ -627,7 +661,7 @@ V.ext = (id) => {
 // Web apps: a whole page, in a sandboxed frame, with the phone's small library (appsdk.js) first
 V.web = (id) => {
   const app = S.extApps[id];
-  return `<div class="webpg" style="${app && app.bg ? `background:${app.bg}` : ''}"><iframe id="webApp" data-id="${esc(id)}" sandbox="allow-scripts allow-forms" title="${esc(app ? app.label : '')}"></iframe>${S.web[id] && S.web[id].html ? '' : `<div class="empty webwait">Loading…</div>`}</div>`;
+  return `<div class="webpg" style="${app && app.bg ? `background:${app.bg}` : ''}"><iframe id="webApp" data-id="${esc(id)}" sandbox="allow-scripts allow-forms" title="${esc(app ? app.label : '')}"></iframe>${S.web[id] && S.web[id].html ? '' : `<div class="empty webwait">${T('Loading…')}</div>`}</div>`;
 };
 const webFrame = () => { const f = $('#webApp'); const r = route(); return f && r && r.v === 'web' && f.dataset.id === r.arg ? f : null; };
 const webPost = (m) => { const f = webFrame(); if (f && f.contentWindow) f.contentWindow.postMessage(Object.assign({ phoneHost: true }, m), '*'); };
@@ -703,10 +737,11 @@ function act(el) {
   if (d.house) return house(d.house, d.num ? Number(d.num) : d.arg, d.close === '1');
   if (d.set) { S.prefs[d.set] = d.set === 'dark' ? S.prefs.dark === false : !S.prefs[d.set]; savePrefs(); return render(); }
   if (d.accent) { S.prefs.accent = d.accent; savePrefs(); return render(); }
+  if (d.lang) { S.prefs.lang = d.lang; useLang(); savePrefs(); return render(); }
   if (d.wall) { S.prefs.wall = d.wall; savePrefs(); return render(); }
   if ('shutter' in d) { camArmed = true; return post('camera', {}); } // (re-)arms: Enter opens the game's camera
-  if (d.setwall) { S.prefs.wall = 'custom'; S.prefs.wallUrl = 'photo:' + d.setwall; savePrefs(); return notify('photos', 'Wallpaper set', 'Your photo is your wallpaper.'); }
-  if (d.setlock) { S.prefs.lockWall = 'custom'; S.prefs.lockUrl = 'photo:' + d.setlock; savePrefs(); return notify('photos', 'Lock screen set', 'Your photo is on the lock screen.'); }
+  if (d.setwall) { S.prefs.wall = 'custom'; S.prefs.wallUrl = 'photo:' + d.setwall; savePrefs(); return notify('photos', T('Wallpaper set'), T('Your photo is your wallpaper.')); }
+  if (d.setlock) { S.prefs.lockWall = 'custom'; S.prefs.lockUrl = 'photo:' + d.setlock; savePrefs(); return notify('photos', T('Lock screen set'), T('Your photo is on the lock screen.')); }
   if (d.delphoto) {
     if (S.draft.sure !== 'ph' + d.delphoto) { S.draft.sure = 'ph' + d.delphoto; return render(); }
     ask('photodel', { id: +d.delphoto }); delete S.thumbs[d.delphoto]; S.stack.pop(); return render(true);
@@ -726,7 +761,7 @@ function doThing(what) {
   const r = route();
   if (what === 'saveContact') {
     const digits = String(S.draft.num || '').replace(/\D/g, '');
-    if (digits.length < 7) return notify('contacts', 'Contacts', 'That number is too short.');
+    if (digits.length < 7) return notify('contacts', T('Contacts'), T('That number is too short.'));
     ask('contact', { name: S.draft.name || '', digits, old: r.arg || undefined });
     typingOff();
     S.stack.pop();
@@ -761,7 +796,7 @@ function doThing(what) {
   if (what === 'paySend') { if (!S.pay || S.pay.sending) return; S.pay.sending = true; ask('pay', { digits: S.pay.digits, amount: +S.pay.amt }); return render(); }
   if (what === 'picSave' || what === 'picClear') {
     const which = r.arg, url = what === 'picClear' ? '' : String(S.draft.url || '').trim();
-    if (url && !/^https:\/\/[^\s"'<>]+$/.test(url)) return notify('settings', 'Picture', 'Use a link that starts with https://');
+    if (url && !/^https:\/\/[^\s"'<>]+$/.test(url)) return notify('settings', T('Picture'), T('Use a link that starts with https://'));
     typingOff();
     if (which === 'lock') { S.prefs.lockUrl = url; S.prefs.lockWall = url ? 'custom' : 'home'; }
     else { S.prefs.wallUrl = url; S.prefs.wall = url ? 'custom' : 'dusk'; }
@@ -929,7 +964,7 @@ const KROWS = {
 };
 const KTIP = { shift: 'LB', del: 'X', space: 'Y', num: 'RB', abc: 'RB' };
 function kbDraw() {
-  const face = (k) => k === 'shift' ? '⇧' : k === 'del' ? svg('backsp') : k === 'space' ? 'space' : k === 'num' ? '?123' : k === 'abc' ? 'ABC' : k === 'go' ? svg('go') : esc(KB.shift && k.length === 1 ? k.toUpperCase() : k);
+  const face = (k) => k === 'shift' ? '⇧' : k === 'del' ? svg('backsp') : k === 'space' ? T('space') : k === 'num' ? '?123' : k === 'abc' ? 'ABC' : k === 'go' ? svg('go') : esc(KB.shift && k.length === 1 ? k.toUpperCase() : k);
   KBD.innerHTML = `<div class="kv" id="kv"></div>${KROWS[KB.mode].map((row) => `<div class="kr">${[...row].map((k) => `<button class="k${k.length > 1 ? ' w ' + k : ''}${k === 'shift' && KB.shift ? ' down' : ''}" data-k="${esc(k)}">${face(k)}${KTIP[k] ? `<small>${KTIP[k]}</small>` : ''}</button>`).join('')}</div>`).join('')}`;
   kbShow();
 }
@@ -1040,6 +1075,8 @@ document.addEventListener('click', (e) => {
 document.addEventListener('input', (e) => { if (e.target.tagName === 'INPUT') changed(e.target); });
 document.addEventListener('keydown', (e) => {
   if (!S.open || S.inhand) return;
+  // the game doesn't get the key that opened the phone while the page has the keyboard: the page closes itself
+  if (S.openKey && e.key.toLowerCase() === S.openKey && !e.repeat) { e.preventDefault(); return post('close'); }
   const inField = e.target.tagName === 'INPUT';
   if (e.key === 'Enter' && inField) { e.preventDefault(); submit(e.target); return; }
   if (e.key === 'Escape') { e.preventDefault(); if (S.layer === 'home' && !SHADE.classList.contains('on')) post('close'); else back(); }
@@ -1048,6 +1085,8 @@ document.addEventListener('keydown', (e) => {
 // ---------- from the game ----------
 const ON = {};
 ON.open = (d) => {
+  if (d && d.again && S.open && S.inhand === !!d.inhand) return; // still up: leave the player where they are
+  if (d && d.key) S.openKey = String(d.key).toLowerCase();
   S.open = true;
   S.inhand = !!(d && d.inhand);
   document.body.classList.toggle('over', !S.inhand);
@@ -1059,7 +1098,7 @@ ON.open = (d) => {
   if (S.call) { S.stack = [{ v: 'call' }]; layer('app'); render(true); }
   else if (S.prefs.lock) layer('lock');
   else if (S.layer === 'lock') layer('home');
-  else layer(S.layer);
+  else { layer(S.layer); if (S.layer === 'app' && !VIEW.firstChild) render(true); }
   tick();
   if (S.layer === 'home') focusFirst();
 };
@@ -1070,7 +1109,8 @@ ON.close = () => {
   PH.classList.add('away');
   // Android keeps the app you were in; a call screen, a typed field and the shade don't stay
 };
-ON.reset = () => { S.stack = []; S.layer = 'home'; S.call = false; ON.close(); };
+// Another character, or the phone taken away: nothing of the last one stays.
+ON.reset = () => { S.me = null; S.prefs = PREFS(); S.missedSeen = undefined; S.notes = []; S.thread = { digits: null, list: null }; S.hist = null; S.photos = null; S.thumbs = {}; S.pics = {}; S.stack = []; S.layer = 'home'; S.call = false; ON.close(); };
 ON.nav = (k) => nav(String(k || ''));
 ON.home = () => goHome();
 ON.device = (d) => { S.pad = d === 'pad'; PH.classList.toggle('pad', S.pad); if (cur && S.pad) cur.classList.add('kf'); };
@@ -1082,6 +1122,7 @@ ON.state = (s) => {
   const first = !S.me;
   S.me = s;
   if (first && s.prefs && typeof s.prefs === 'object') Object.assign(S.prefs, s.prefs);
+  useLang();
   if (S.missedSeen === undefined) seenMissed();
   applyLook();
   if (S.layer === 'home') { const i = where(); renderHome(); restore(i); }
@@ -1127,7 +1168,7 @@ ON.call = (c) => {
   if (S.call) {
     if (!r || r.v !== 'call') { leaveWeb(); typingOff(); S.stack.push({ v: 'call' }); }
     if (S.open) { layer('app'); render(true); }
-    if (S.call.state === 'ringing' && !S.open) notify('phone', 'Incoming call', who(S.call.digits));
+    if (S.call.state === 'ringing' && !S.open) notify('phone', T('Incoming call'), who(S.call.digits));
   } else if (r && r.v === 'call') {
     S.stack.pop();
     if (S.open) { if (S.stack.length) render(true); else goHome(); }
@@ -1150,7 +1191,7 @@ ON.picfail = (d) => {
   if (!d || !d.u) return;
   S.pics[d.u] = 'fail';
   picArrived();
-  notify('settings', 'Picture', "That picture link didn't load.");
+  notify('settings', T('Picture'), T("That picture link didn't load."));
 };
 ON.photos = (list) => {
   S.photos = arr(list);
@@ -1163,7 +1204,7 @@ ON.thumb = (t) => {
   const el = document.querySelector(`.ph[data-arg="${t.id}"]`);
   if (el) el.style.backgroundImage = `url('${t.d}')`;
 };
-ON.saved = () => notify('photos', 'Saved to Photos', 'Your photo is in Photos.');
+ON.saved = () => notify('photos', T('Saved to Photos'), T('Your photo is in Photos.'));
 ON.cameraClosed = () => {
   const r = route();
   if (r && r.v === 'camera') { S.photos = S.photos || null; replace('photos'); }
@@ -1224,6 +1265,7 @@ addEventListener('message', ({ data }) => {
   if (data.action !== 'scroll' && data.action !== 'part') setTimeout(padTell, 0);
 });
 
+useLang();
 applyLook();
 layer('home');
 tick();

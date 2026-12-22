@@ -15,6 +15,10 @@ local function ask(op, a)
 	net.emit("hkl:do", op, a or {})
 end
 
+-- The player's language: the page picks it (Settings > Language, else the server's, else the PC's) and says so.
+local LANG = LiteLanguage(Config.Language) or "en"
+local function T(text_, v) return LiteText(LANG, text_, v) end
+
 local function phoneReady()
 	return type(phone) == "table" and type(phone.available) == "function" and phone.available()
 end
@@ -37,7 +41,7 @@ net.on("hkl:item", function(has, model)
 	if type(phone) == "table" and type(phone.model) == "function" then
 		pcall(phone.model, type(model) == "string" and model ~= "" and model or nil)
 	end
-	if had and not has then pcall(ui.notify, "You don't have a phone on you.", 3000) end
+	if had and not has then pcall(ui.notify, T("You don't have a phone on you."), 3000) end
 end)
 -- Everyone else's phone in their hand, as they chose it.
 local function copyModel(id, value)
@@ -58,9 +62,10 @@ end
 ---------------------------------------------------------------------------
 
 local typing = false -- a text field has the keyboard
+local typedAt = 0
 local function setTyping(on)
 	if typing == on then return end
-	typing = on
+	typing, typedAt = on, os.clock()
 	pcall(input.capture, on)
 	pcall(input.text, on)
 end
@@ -82,6 +87,12 @@ on("tick", function()
 		if text ~= "" then
 			PhonePad.key(send)
 			send("typed", { text = text })
+			typedAt = os.clock()
+		elseif os.clock() - typedAt > 45 then
+			-- The game can put the phone away by itself (a crash, a fall) without a word: a field left open then would
+			-- keep every key, and the phone could never come out again.
+			send("typed", { text = "\27" })
+			setTyping(false)
 		end
 	end
 	-- Our own press edges from input.down (another resource reading input.pressed could take the edge).
@@ -115,7 +126,7 @@ local function hints(on)
 	if hintsOn == on or type(text) ~= "table" then return end
 	hintsOn = on
 	for label, words in HINTS do
-		if on then pcall(text.set, label, words) else pcall(text.clear, label) end
+		if on then pcall(text.set, label, T(words)) else pcall(text.clear, label) end
 	end
 end
 
@@ -123,6 +134,10 @@ end
 -- In the hand (takeover)
 ---------------------------------------------------------------------------
 
+-- the game's own Camera, kept selected under our screen for the Camera app
+local function keepCamera()
+	if type(phone.native) == "function" then pcall(phone.native, "25584db6") end
+end
 local setupTried = false
 local function setupTakeover()
 	if setupTried or not CAN_TAKEOVER or not phoneReady() then return end
@@ -141,14 +156,22 @@ local function setupTakeover()
 		return
 	end
 	takeoverOn = true
-	-- the game's own Camera, kept selected under our screen for the Camera app
-	if type(phone.native) == "function" then pcall(phone.native, "25584db6") end
+	keepCamera()
 	print(TAG .. "the phone's own screen is HEADKNOCKA Lite")
 end
 
+local outAt = 0
 local function phoneOut()
-	if inHand then return end
-	inHand = true
+	if inHand then
+		-- The game doesn't always say it put the phone away: this can be a new pull-out. The page does nothing with it
+		-- when it's still up.
+		if os.clock() - outAt > 0.5 then
+			outAt = os.clock()
+			send("open", { inhand = true, again = true })
+		end
+		return
+	end
+	inHand, outAt = true, os.clock()
 	hints(true)
 	send("open", { inhand = true })
 	ask("open")
@@ -176,15 +199,6 @@ on("tick", function()
 	end
 end)
 
-register_command("phonefix", function()
-	if takeoverOn then
-		pcall(phone.takeover, false)
-		phoneAway()
-		set_timeout(1500, function() pcall(phone.takeover, true) end)
-		pcall(ui.notify, "Phone reset: put it away and take it out again.", 4000)
-	end
-end, { help = "Unstick the phone" })
-
 ---------------------------------------------------------------------------
 -- Over the game (F1), where there's no takeover
 ---------------------------------------------------------------------------
@@ -192,6 +206,7 @@ end, { help = "Unstick the phone" })
 local OPEN_KEY = string.lower(tostring(Config.OpenKey or "f1"))
 local KEY = (type(input) == "table" and input.has_key(OPEN_KEY)) and OPEN_KEY or nil
 local holding = false
+local lostAt = nil -- since when the page over the game has been without the mouse and keys
 local function hold(on)
 	if type(anim) ~= "table" then return end
 	if on and not holding then
@@ -206,14 +221,14 @@ local function hold(on)
 end
 local function openOverlay()
 	if overlay or not hasItem or input.overlay_busy() then
-		if not hasItem then pcall(ui.notify, "You don't have a phone on you.", 2500) end
+		if not hasItem then pcall(ui.notify, T("You don't have a phone on you."), 2500) end
 		return
 	end
-	overlay = true
+	overlay, lostAt = true, nil
 	SetNuiFocus(true, true)
 	pcall(SetNuiFocusKeepInput, false)
 	hold(true)
-	send("open", { inhand = false })
+	send("open", { inhand = false, key = KEY })
 	ask("open")
 end
 local function closeOverlay()
@@ -224,14 +239,45 @@ local function closeOverlay()
 	send("close")
 end
 on("tick", function()
-	if takeoverOn then return end
+	if takeoverOn then
+		-- it's the phone in the hand here: say so to someone pressing the other key
+		if KEY and not inHand and input.pressed(KEY) then
+			pcall(ui.notify, T("Take your phone out with the Up arrow (D-pad up on a controller)."), 3500)
+		end
+		return
+	end
+	if overlay then
+		-- FasterMP can take the mouse and keys back on its own (Esc held for a second), and doesn't tell us. The phone
+		-- then has to count as closed, or the next press would "close" it instead of opening it.
+		if input.overlay_busy() then
+			lostAt = nil
+		else
+			lostAt = lostAt or os.clock()
+			if os.clock() - lostAt > 0.4 then closeOverlay() end
+		end
+	end
 	if KEY and input.pressed(KEY) then
 		if overlay then closeOverlay() else openOverlay() end
 	end
 end)
+register_command("phonefix", function()
+	closeOverlay()
+	phoneAway()
+	setTyping(false)
+	PhonePad.stop()
+	if takeoverOn then
+		pcall(phone.takeover, false)
+		set_timeout(1500, function()
+			pcall(phone.takeover, true)
+			keepCamera()
+		end)
+	end
+	net.emit("hkl:hello") -- the phone item, asked again
+	pcall(ui.notify, T("Phone reset. Take it out again."), 4000)
+end, { help = "Unstick the phone" })
 register_command("phone", function()
 	if takeoverOn then
-		return pcall(ui.notify, "Take your phone out with the Up arrow (D-pad up on a controller).", 2500)
+		return pcall(ui.notify, T("Take your phone out with the Up arrow (D-pad up on a controller)."), 3500)
 	end
 	if overlay then closeOverlay() else openOverlay() end
 end, { help = "Open or close your phone" })
@@ -271,7 +317,7 @@ on("tick", function()
 		cam.open, cam.armed = true, false
 		cam.enterHeld = true -- the press that opened it isn't a photo
 		setTyping(false)
-		pcall(ui.notify, `Camera: {PhonePad.word("Enter", "A")} takes a photo. {PhonePad.word("Backspace", "B")} goes back to your phone.`, 4500)
+		pcall(ui.notify, T("Camera: {a} takes a photo. {b} goes back to your phone.", { a = PhonePad.word("Enter", "A"), b = PhonePad.word("Backspace", "B") }), 4500)
 	elseif not isOpen and cam.open then
 		cam.open = false
 		-- the keys that closed it mustn't also press something on our screen
@@ -293,7 +339,7 @@ on("tick", function()
 			if png then
 				sendBig("shot", png)
 			else
-				pcall(ui.notify, "The photo didn't take: " .. tostring(err), 4000)
+				pcall(ui.notify, T("The photo didn't take: {why}", { why = tostring(err) }), 4000)
 			end
 		end
 	end
@@ -347,7 +393,8 @@ net.on("hkl:call", function(c)
 	callNow = type(c) == "table" and c or false
 	send("call", callNow)
 	if callNow and callNow.state == "ringing" and not pageUp() then
-		pcall(ui.notify, "Incoming call: " .. tostring(callNow.number) .. (takeoverOn and ". Take your phone out to answer." or ". F1 to answer."), 6000)
+		pcall(ui.notify, T(takeoverOn and "Incoming call: {number}. Take your phone out to answer." or "Incoming call: {number}. {key} to answer.",
+			{ number = tostring(callNow.number), key = string.upper(OPEN_KEY) }), 6000)
 		if not takeoverOn then openOverlay() end
 	end
 end)
@@ -367,6 +414,17 @@ RegisterNUICallback("do", function(d, cb)
 		ask(d.op, type(d.a) == "table" and d.a or {})
 	end
 end)
+RegisterNUICallback("lang", function(d, cb)
+	cb({ ok = true })
+	local to = type(d) == "table" and LiteLanguage(d.lang)
+	if not to then return end
+	LANG = to
+	if hintsOn then
+		hints(false)
+		hints(true)
+	end
+	net.emit("hkl:lang", to)
+end)
 RegisterNUICallback("typing", function(d, cb)
 	cb({ ok = true })
 	if inHand and type(d) == "table" then setTyping(d.on == true) end
@@ -385,7 +443,7 @@ RegisterNUICallback("house", function(d, cb)
 	-- buying, selling and keys ask in the framework's own box: put the phone down first
 	if d.close then closeOverlay() end
 	local ok, accepted = pcall(call, "HEADKNOCKA-HOUSING", "phone", d.what, d.arg)
-	if not ok or accepted == nil then pcall(ui.notify, "Properties aren't available right now.", 3000) end
+	if not ok or accepted == nil then pcall(ui.notify, T("Properties aren't available right now."), 3000) end
 end)
 RegisterNUICallback("time", function(_, cb)
 	-- the game's own clock (world.get), for the status bar when the server says "game time"
@@ -450,7 +508,8 @@ local apps = {}
 local function cleanColor(c, d)
 	return type(c) == "string" and c:match("^#%x%x%x%x%x%x$") and c or d
 end
-local function sendApps()
+local sendApps
+function sendApps()
 	local list = {}
 	for _, a in pairs(apps) do
 		table.insert(list, { id = a.id, label = a.label, a = a.a, b = a.b, g = a.g, icon = a.icon, desc = a.desc, web = a.page ~= nil, dark = a.dark, bg = a.bg })
@@ -511,6 +570,22 @@ provide("housing", function(state, cars)
 	return true
 end)
 
+-- The page can load again while we run (a browser restart, its files changed): the new copy knows nothing, so it gets
+-- everything back, and shows if the phone is out. Older FasterMP builds don't fire this.
+on("nui_ready", function(again)
+	if again ~= true then return end
+	setTyping(false)
+	sendApps()
+	if callNow then send("call", callNow) end
+	if inHand then
+		send("open", { inhand = true })
+	elseif overlay then
+		SetNuiFocus(true, true)
+		send("open", { inhand = false, key = KEY })
+	end
+	ask("open")
+end)
+
 RegisterNUICallback("webapp", function(d, cb)
 	if type(d) ~= "table" or type(d.id) ~= "string" then return cb({ ok = false }) end
 	local a = apps[d.id]
@@ -535,7 +610,7 @@ RegisterNUICallback("extapp", function(d, cb)
 	if type(screen) == "table" then
 		send("screen", { id = d.id, screen = screen })
 	elseif ev == "open" then
-		send("screen", { id = d.id, screen = { title = a.label, text = "This app isn't answering right now." .. (why and (" (" .. tostring(why):sub(1, 80) .. ")") or "") } })
+		send("screen", { id = d.id, screen = { title = a.label, text = T("This app isn't answering right now.") .. (why and (" (" .. tostring(why):sub(1, 80) .. ")") or "") } })
 	end
 end)
 
