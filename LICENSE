@@ -1,0 +1,20 @@
+HEADKNOCKA Phone Lite
+Copyright (c) HEADKNOCKA Scripts. All rights reserved, except as below.
+
+You may, for free:
+  - use this resource on your own FasterMP server, public or private;
+  - change it for your own server.
+
+You may not:
+  - sell it, or put it (or a server feature that is mostly it) behind a paywall;
+  - re-upload, share or release it, changed or not, anywhere (send people to the official release instead);
+  - release a phone built from it or from its code.
+
+Keep the credit: the "Made by HEADKNOCKA Scripts" line in Settings > About and this file.
+
+This licence covers the files written for HEADKNOCKA Phone Lite. Files that carry their own licence
+keep it: xel.luau (the XEL SDK, LGPL-3.0-or-later, https://github.com/xel-framework/xel) and the
+Roboto fonts in html/fonts (SIL Open Font License 1.1, html/fonts/OFL-Roboto.txt).
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED. IN NO EVENT SHALL
+THE AUTHORS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY ARISING FROM ITS USE.
