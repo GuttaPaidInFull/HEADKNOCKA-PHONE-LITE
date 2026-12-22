@@ -1,7 +1,7 @@
 description = "HEADKNOCKA Phone Lite: a free, light Android-style phone for FasterMP (XEL or standalone)"
-version = "1.0.0"
+version = "1.2.0"
 server_scripts = ["xel.luau", "config.luau", "framework.luau", "server.luau"]
-client_scripts = ["config.luau", "client.luau"]
+client_scripts = ["config.luau", "pad.luau", "client.luau"]
 ui_page = "html/index.html"
 files = [
     "html/index.html",

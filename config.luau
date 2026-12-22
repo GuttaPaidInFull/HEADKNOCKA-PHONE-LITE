@@ -7,7 +7,7 @@ Config = {
 	Brand = "HEADKNOCKA Lite", -- shown on the lock screen and in Settings > About
 	BankName = "Bank", -- the Wallet app's bank name
 	Accent = "#3d7bfd", -- the default highlight colour (players can pick another in Settings)
-	-- Apps to leave out, by id: phone, messages, contacts, wallet, props, garage
+	-- Apps to leave out, by id: phone, messages, contacts, camera, photos, wallet, props, garage
 	DisabledApps = {},
 
 	AreaCode = "305", -- every number is (305) xxx-xxxx; a 7-digit number typed in gets this in front
@@ -26,6 +26,7 @@ Config = {
 	KeepMessages = 200, -- texts kept per conversation
 	ShowMessages = 60, -- texts loaded when a chat opens
 	KeepRecents = 30, -- calls kept in the Phone app's Recents
+	MaxPhotos = 30, -- photos kept per character (the oldest go first)
 	RingSeconds = 25,
 	PayMax = 250000, -- most per phone payment (bank to bank)
 

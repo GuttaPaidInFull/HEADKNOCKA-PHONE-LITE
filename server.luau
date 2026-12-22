@@ -73,6 +73,8 @@ db.run([[CREATE TABLE IF NOT EXISTS chats(cid TEXT, other TEXT, at INTEGER, unre
 db.run([[CREATE TABLE IF NOT EXISTS recents(id INTEGER PRIMARY KEY, cid TEXT, digits TEXT, kind TEXT, at INTEGER, secs INTEGER)]])
 db.run([[CREATE INDEX IF NOT EXISTS recents_cid ON recents(cid, id)]])
 db.run([[CREATE TABLE IF NOT EXISTS prefs(cid TEXT PRIMARY KEY, data TEXT)]])
+db.run([[CREATE TABLE IF NOT EXISTS photos(id INTEGER PRIMARY KEY, cid TEXT, at INTEGER, thumb TEXT, full TEXT)]])
+db.run([[CREATE INDEX IF NOT EXISTS photos_cid ON photos(cid, id)]])
 db.all("SELECT cid, digits FROM numbers", function(rows, err)
 	if err then print(TAG .. "could not read numbers: " .. tostring(err)) end
 	for _, r in ipairs(rows or {}) do
@@ -564,6 +566,15 @@ local function urlEnc(t)
 end
 function ops.pic(p, a)
 	local url = type(a.url) == "string" and a.url or ""
+	-- one of your own photos (Photos > Set as wallpaper)
+	local photoId = url:match("^photo:(%d+)$")
+	if photoId then
+		local row = q("one", "SELECT full FROM photos WHERE id = ? AND cid = ?", { tonumber(photoId), p.citizenid })
+		if type(row) == "table" and type(row.full) == "string" then
+			return picSend(p.source, url, { mime = "image/jpeg", b64 = row.full })
+		end
+		return net.emit(p.source, "hkl:pic", { u = url, fail = true })
+	end
 	if #url > 500 or not url:match("^https://[%w%.%-]+[:/]?[^%s\"'<>]*$") then
 		return net.emit(p.source, "hkl:pic", { u = url, fail = true })
 	end
@@ -592,6 +603,62 @@ function ops.pic(p, a)
 		net.emit(p.source, "hkl:pic", { u = url, fail = true })
 	end
 end
+
+-- Photos (the Camera app): the page makes each one a JPEG and a small thumbnail; both are kept here.
+local function photoList(p)
+	local rows = q("all", "SELECT id, at FROM photos WHERE cid = ? ORDER BY id DESC LIMIT ?", { p.citizenid, Config.MaxPhotos }) or {}
+	local list = {}
+	for _, r in ipairs(rows) do table.insert(list, { id = r.id, at = r.at }) end
+	net.emit(p.source, "hkl:photos", list)
+end
+function ops.photos(p)
+	photoList(p)
+end
+function ops.thumbs(p, a)
+	local ids = type(a.ids) == "table" and a.ids or {}
+	for i = 1, math.min(#ids, 12) do
+		local id = tonumber(ids[i])
+		local row = id and q("one", "SELECT thumb FROM photos WHERE id = ? AND cid = ?", { id, p.citizenid })
+		if type(row) == "table" and type(row.thumb) == "string" then
+			net.emit(p.source, "hkl:thumb", { id = id, d = row.thumb })
+		end
+	end
+end
+function ops.photodel(p, a)
+	local id = tonumber(a.id)
+	if id then run("DELETE FROM photos WHERE id = ? AND cid = ?", { id, p.citizenid }) end
+	photoList(p)
+end
+local uploads = {} -- source -> {id, n, got, parts, thumb}
+net.limit("hkl:upthumb", 6, 30000)
+net.on("hkl:upthumb", function(source, id, thumb, n)
+	if type(id) ~= "string" or #id > 32 or type(thumb) ~= "string" or #thumb > 30000 or type(n) ~= "number" or n < 1 or n > 12 then return end
+	if thumb ~= "" and thumb:sub(1, 23) ~= "data:image/jpeg;base64," then return end
+	uploads[source] = { id = id, n = n, got = 0, parts = {}, thumb = thumb }
+end)
+net.limit("hkl:up", 60, 30000)
+net.on("hkl:up", function(source, id, i, n, chunk)
+	local u = uploads[source]
+	if not u or u.id ~= id or u.n ~= n or type(i) ~= "number" or i < 1 or i > n or type(chunk) ~= "string" or #chunk > 48000 then return end
+	if u.parts[i] then return end
+	u.parts[i] = chunk
+	u.got += 1
+	if u.got < u.n then return end
+	uploads[source] = nil
+	local full = table.concat(u.parts)
+	-- a JPEG in base64 and nothing else
+	if not full:match("^/9j/[%w%+/=]+$") then return end
+	XEL.thread(function()
+		local p = XEL.getPlayer(source)
+		if not p or not hasPhone(p) then return end
+		run("INSERT INTO photos(cid, at, thumb, full) VALUES(?, ?, ?, ?)", { p.citizenid, os.time(), u.thumb, full })
+		run("DELETE FROM photos WHERE cid = ? AND id NOT IN (SELECT id FROM photos WHERE cid = ? ORDER BY id DESC LIMIT ?)",
+			{ p.citizenid, p.citizenid, Config.MaxPhotos })
+		net.emit(source, "hkl:saved", { ok = true })
+		photoList(p)
+	end)
+end)
+on("player_left", function(left) uploads[left.id] = nil end)
 
 net.limit("hkl:do", 30, 10000)
 net.on("hkl:do", function(source, op, a)

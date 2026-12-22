@@ -75,6 +75,7 @@ window.APP_SDK = function () {
     if (field) { field = null; typing(false); }
     const list = targets();
     if (!cur || !list.includes(cur)) return mark(list[0]);
+    if (!inView(cur)) { const box = boxOf(cur), on = list.filter((e) => boxOf(e) === box && inView(e)); if (on.length) return mark(key === 'up' ? on[on.length - 1] : on[0]); }
     const horizontal = key === 'left' || key === 'right';
     const sign = key === 'left' || key === 'up' ? -1 : 1;
     const [x, y] = center(cur);
@@ -96,8 +97,14 @@ window.APP_SDK = function () {
       (box && box !== document.body ? box : document.scrollingElement).scrollBy(0, sign * 160);
     }
   }
-  const typing = (on) => post({ t: 'typing', on: !!on });
+  // what's in the field goes along, for the phone's own keyboard (a controller types on that)
+  const typing = (on) => post({ t: 'typing', on: !!on, value: on && field ? String(field.value || '') : '', hint: on && field ? String(field.placeholder || '') : '', num: !!(on && field && (field.inputMode === 'numeric' || field.type === 'number')) });
   let field = null;
+  // The box around el that scrolls, or the page.
+  const boxOf = (el) => { let box = el && el.parentElement; while (box && box !== document.body && !(box.scrollHeight > box.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(box).overflowY))) box = box.parentElement; return box && box !== document.body ? box : document.scrollingElement; };
+  const biggest = () => { const a = [...document.querySelectorAll('*')].filter((e) => e.scrollHeight > e.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(e).overflowY) && shown(e)); return a.sort((x, y) => y.clientHeight * y.clientWidth - x.clientHeight * x.clientWidth)[0] || document.scrollingElement; };
+  // Scrolled away from the highlight (the right stick): the arrows carry on from what's on the screen.
+  const inView = (el) => { const r = el.getBoundingClientRect(), b = boxOf(el), o = b && b !== document.scrollingElement ? b.getBoundingClientRect() : { top: 0, bottom: innerHeight }; return r.bottom > Math.max(0, o.top) + 6 && r.top < Math.min(innerHeight, o.bottom) - 6; };
   function press() {
     if (!cur) return mark(targets()[0]);
     if (cur.tagName === 'INPUT' || cur.tagName === 'TEXTAREA') {
@@ -119,6 +126,7 @@ window.APP_SDK = function () {
       if (c === '\b') el.value = el.value.slice(0, -1);
       else if (c >= ' ' && !(el.maxLength > 0 && el.value.length >= el.maxLength)) el.value += c;
       el.dispatchEvent(new Event('input', { bubbles: true }));
+      post({ t: 'value', value: String(el.value || '') });
     }
   }
   function back() {
@@ -140,6 +148,24 @@ window.APP_SDK = function () {
       else if (m.key === 'enter') press();
       else if (m.key === 'focus') { if (!cur || !targets().includes(cur)) mark(targets()[0]); }
       else move(m.key);
+    } else if (m.t === 'pad') {
+      // LB / RB (and Y) on a controller: the app may take them (phone.key gets 'lb', 'rb', 'y'), else LB and RB
+      // press the tab beside, where the app marks its tabs as tabs, or turn a page's height.
+      let mine = false;
+      if (typeof phone.key === 'function') { try { mine = phone.key(m.key, cur) === true; } catch (e) { mine = false; } }
+      if (mine || (m.key !== 'lb' && m.key !== 'rb')) return;
+      const dir = m.key === 'rb' ? 1 : -1;
+      const tabs = [...scope().querySelectorAll('[role=tab]')].filter(shown);
+      if (tabs.length > 1) {
+        const at = Math.max(0, tabs.findIndex((e) => e.getAttribute('aria-selected') === 'true' || e.classList.contains('on') || e.classList.contains('active')));
+        const to = tabs[at + dir];
+        if (to) { mark(to); to.click(); }
+      } else boxOf(cur).scrollBy(0, dir * innerHeight * 0.7);
+    } else if (m.t === 'scroll') {
+      const box = cur && inView(cur) ? boxOf(cur) : biggest();
+      const was = box.scrollTop;
+      box.scrollTop += +m.dy || 0;
+      if (box.scrollTop === was) biggest().scrollTop += +m.dy || 0;
     } else if (m.t === 'typed') {
       type(String(m.text || ''));
       const keys = Array.isArray(m.keys) ? m.keys : [];

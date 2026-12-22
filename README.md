@@ -11,6 +11,9 @@ it out with the Up arrow and the phone in your hand is HEADKNOCKA Lite.
 - **Wallet** (with XEL): bank and cash, send money to a number, recent activity
 - **Properties** and **Garage** (with [HEADKNOCKA-HOUSING](#properties-and-garage)): your places, for
   sale, for rent, lock and unlock, keys, buy, rent, sell; your cars, waypoints, bring a car back
+- **Camera** and **Photos**: opens the game's own camera in your hand, keeps your photos, and any of them can be your
+  wallpaper
+- **Controller**: everything works from a gamepad, with an on-screen keyboard for typing
 - **Settings**: dark or light, accent colour, six wallpapers or your own picture, a lock screen with its own
   picture (or your own, from any link) and three clock styles, do not disturb
 - **Apps from other resources**: the same app calls as HEADKNOCKA-PHONES, so apps made for it work here
@@ -20,7 +23,7 @@ your hand, so it stays light.
 
 ## Requirements
 
-- A FasterMP server and game with `phone.screen_page` and `phone.takeover` (FasterMP `main`).
+- FasterMP build 203 or later (`phone.takeover`) for the phone in your hand, Camera and Photos.
   On a build without them the phone opens over the game with **F1** instead, with the mouse.
 - Optional: [XEL](https://github.com/xel-framework/xel). With XEL the phone needs a phone item in the
   pockets and the Wallet works. Without a framework everyone has a phone and there's no Wallet.
@@ -56,14 +59,20 @@ Without it everything else works; picture links just won't load. To fetch links 
 
 ## Using it
 
-| In the hand | Does |
-| --- | --- |
-| Up arrow | take the phone out (the game's own key) |
-| Arrows | move the highlight |
-| Enter | press; on a text field, start typing (Enter again sends) |
-| Backspace | back; while typing, deletes |
-| Space | home |
-| Up at the top of home | notifications (Up again puts them away) |
+| Keyboard | Controller | Does |
+| --- | --- | --- |
+| Up arrow | D-pad up | take the phone out (the game's own button) |
+| Arrows | D-pad | move the highlight; held, it keeps moving |
+| Enter | A | press; on a text field, start typing (Enter again sends) |
+| Backspace | B | back; on the home screen B is left to the game, to put the phone away |
+| Space | X | home |
+| Up at the top of home | Y | notifications (Up again puts them away) |
+| | LB / RB | the tab beside, or a page up and down |
+| | Right stick | scroll (the camera keeps still meanwhile) |
+
+With a controller, a text field opens the phone's own keyboard: A types, X deletes, Y is a space, LB is shift, RB is
+numbers and signs, B closes it. A real keyboard types straight into the field. The words on the screen follow what you
+used last. The controller needs a FasterMP with `input.pad` and `input.hide_pad` (build 197 and later).
 
 Over the game (F1): the mouse and the keyboard work as usual; Escape goes back.
 `/answer` and `/hangup` work for calls; `/phonefix` resets the phone if it ever sticks.
@@ -75,11 +84,12 @@ Over the game (F1): the mouse and the keyboard work as usual; Escape goes back.
 | `Framework` | `"auto"` (XEL when `xel_core` runs), `"xel"` or `"none"` |
 | `Brand` | the name on the home screen's search bar and in Settings > About |
 | `BankName`, `Accent` | the Wallet's bank name; the default highlight colour |
-| `DisabledApps` | apps to leave out: `phone`, `messages`, `contacts`, `wallet`, `props`, `garage` |
+| `DisabledApps` | apps to leave out: `phone`, `messages`, `contacts`, `camera`, `photos`, `wallet`, `props`, `garage` |
 | `AreaCode` | every number is (305) xxx-xxxx; a 7-digit number typed in gets it in front |
 | `NeedPhoneItem`, `PhoneItem` | the phone only comes out with this item (with a framework) |
 | `PhoneModels`, `DefaultPhoneModel` | which of the game's phones comes out (`phone.model`); the default is the punch-hole Android one |
 | `MaxContacts`, `MessageLength`, `KeepMessages`, `ShowMessages`, `KeepRecents` | limits |
+| `MaxPhotos` | photos kept per character (30); the oldest go first |
 | `RingSeconds`, `PayMax`, `ShareDistance` | calls ring this long; most per payment; how close to share a number |
 | `TimeZone`, `Clock24` | the phone's clock |
 | `PictureProxy`, `PictureSize` | how picture links are fetched and sized |
@@ -127,6 +137,10 @@ call(PHONE, "showScreen", "taxi", screen)            -- show a new screen now (p
 call(PHONE, "notify", "Taxi", "Your cab is here", "taxi")
 call(PHONE, "hasApp", "taxi"); call(PHONE, "removeApp", "taxi")
 ```
+
+A web app (`page`) works with the controller by itself: the D-pad and A, LB / RB press the next `role="tab"` button, the right
+stick scrolls, and its fields open the phone's keyboard. To take LB, RB or Y yourself, return true from
+`phone.key(key, el)` for `"lb"`, `"rb"`, `"y"`.
 
 A web app (`page`) runs in a sandboxed frame with a small library first (`html/appsdk.js`):
 `phone.send(name, data)`, `phone.ask(name, data)` (a Promise), `phone.on(fn)`, `phone.notify(title, text)`,

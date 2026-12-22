@@ -1,6 +1,7 @@
 // HEADKNOCKA Phone Lite: the page. One screen at a time, drawn from S (what the server and the game sent).
 // Keys: in the hand the game sends {action:'nav', data:'up'|'down'|'left'|'right'|'enter'|'back'|'home'} and the
-// typed text; over the game (F1) the mouse and the real keyboard work as usual.
+// typed text, and a controller's other buttons as {action:'pad'} and {action:'scroll'} (pad.luau); over the game (F1)
+// the mouse and the real keyboard work as usual.
 (() => {
 'use strict';
 const $ = (s, r = document) => r.querySelector(s);
@@ -10,6 +11,8 @@ const post = (name, body) => fetch(`/${name}`, { method: 'POST', headers: { 'Con
   .then((r) => r.json()).catch(() => null);
 const ask = (op, a) => post('do', { op, a: a || {} });
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+// A key's name, and the controller's button for it: the one in use shows (style.css, #phone.pad).
+const KEY = (key, button) => `<i class="ky">${key}</i><i class="pd">${button}</i>`;
 const arr = (v) => (Array.isArray(v) ? v : v && typeof v === 'object' ? Object.values(v) : []);
 const money = (n) => { n = Math.round(+n || 0); return (n < 0 ? '-$' : '$') + Math.abs(n).toLocaleString('en-US'); };
 const fmtNum = (d) => { d = String(d || '').replace(/\D/g, ''); if (d.length <= 3) return d; if (d.length <= 6) return `(${d.slice(0, 3)}) ${d.slice(3)}`; return `(${d.slice(0, 3)}) ${d.slice(3, 6)}-${d.slice(6, 10)}`; };
@@ -36,6 +39,7 @@ const P = {
   key: 'M12.6 10A6 6 0 1 0 7 18a6 6 0 0 0 5.6-4H17v4h4v-4h2v-4zM7 14a2 2 0 1 1 0-4 2 2 0 0 1 0 4z',
   dial: 'M12 19a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM6 1a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm0 6a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm0 6a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm12-8a2 2 0 1 0 0-4 2 2 0 0 0 0 4zm-6 8a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm6 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm0-6a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm-6 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm0-6a2 2 0 1 0 0 4 2 2 0 0 0 0-4z',
   clock: 'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm4.2 14.2L11 13V7h1.5v5.2l4.5 2.7z',
+  go: 'M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4z',
   backsp: 'M22 3H7c-.7 0-1.2.4-1.6.9L0 12l5.4 8.1c.4.5.9.9 1.6.9h15a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2zm-3 12.6L17.6 17 14 13.4 10.4 17 9 15.6 12.6 12 9 8.4 10.4 7 14 10.6 17.6 7 19 8.4 15.4 12z',
   callin: 'M20 5.4 18.6 4 7 15.6V9H5v10h10v-2H8.4z',
   callout: 'M9 5v2h6.6L4 18.6 5.4 20 17 8.4V15h2V5z',
@@ -58,6 +62,7 @@ const P = {
   map: 'm20.5 3-.2.1L15 5.1 9 3 3.4 4.9c-.2.1-.4.3-.4.5v15.1c0 .3.2.5.5.5h.2L9 18.9l6 2.1 5.6-1.9c.2-.1.4-.3.4-.5V3.5c0-.3-.2-.5-.5-.5zM15 19l-6-2.1V5l6 2.1z',
   bolt: 'M7 2v11h3v9l7-12h-4l4-8z',
   music: 'M12 3v10.6A4 4 0 1 0 14 17V7h4V3z',
+  camera: 'M9 3 7.2 5H4a2 2 0 0 0-2 2v12c0 1.1.9 2 2 2h16a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-3.2L15 3zm3 15a5 5 0 1 1 0-10 5 5 0 0 1 0 10zm0-2a3 3 0 1 0 0-6 3 3 0 0 0 0 6z',
 };
 const svg = (k, cls) => `<svg viewBox="0 0 24 24"${cls ? ` class="${cls}"` : ''}><path d="${P[k] || P.star}"/></svg>`;
 
@@ -66,6 +71,8 @@ const APPS = {
   phone: { label: 'Phone', a: '#34a853', b: '#1e7e34', g: 'call' },
   messages: { label: 'Messages', a: '#4f8cff', b: '#2a5bd7', g: 'chat' },
   contacts: { label: 'Contacts', a: '#ff8a3d', b: '#e8590c', g: 'person' },
+  camera: { label: 'Camera', a: '#5f6368', b: '#202124', g: 'camera' },
+  photos: { label: 'Photos', a: '#f4b400', b: '#db4437', g: 'image' },
   wallet: { label: 'Wallet', a: '#26a69a', b: '#00796b', g: 'wallet', money: true },
   props: { label: 'Properties', a: '#ff7aa2', b: '#d6336c', g: 'house', housing: true },
   garage: { label: 'Garage', a: '#7c8db5', b: '#3b4a6b', g: 'car', housing: true },
@@ -88,7 +95,7 @@ const S = {
   house: { state: null, cars: null }, thread: { digits: null, list: null },
   call: false, callStarted: 0, notes: [], draft: {}, dial: '', hist: null, pay: null,
   ext: {}, extApps: {}, web: {}, prefs: { dark: true, accent: null, wall: 'dusk', wallUrl: '', dnd: false, lock: false, lockWall: 'home', lockUrl: '', clock: 'big' },
-  pics: {},
+  pics: {}, photos: null, thumbs: {}, camOk: null,
   open: false, inhand: false, locked: false,
 };
 const tz = () => (S.me && S.me.os && S.me.os.tz) || undefined;
@@ -195,6 +202,7 @@ function replace(v, arg) {
   render(true);
 }
 function back() {
+  if (KB.on) return kbClose(true);
   if (SHADE.classList.contains('on')) return shade(false);
   if (S.typing) return typingOff();
   const r = route();
@@ -226,6 +234,8 @@ function onEnter(v, arg) {
   if (v === 'garage') { S.house.cars = null; post('house', { what: 'cars' }); }
   if (v === 'wallet') { S.hist = null; ask('history'); }
   if (v === 'phone' && S.tab === 'recents') seenMissed();
+  if (v === 'camera') { camArm(true); post('camera', { check: true }).then((r) => { S.camOk = !!(r && r.ok); const rr = route(); if (rr && rr.v === 'camera') render(true); }); }
+  if (v === 'photos') ask('photos');
   if (v === 'ext') { if (!S.ext[arg] || !S.ext[arg].stack.length) S.ext[arg] = { stack: [] }; post('extapp', { id: arg, ev: 'open' }); }
   if (v === 'web') setTimeout(() => enterWeb(arg), 0);
 }
@@ -243,8 +253,15 @@ const top = (title, opts = {}) => `<div class="top${opts.big ? ' big' : ''}">${o
 const loading = '<div class="empty">Loading…</div>';
 const V = {};
 
+let camArmed = false;
+function camArm(on) {
+  if (on === camArmed) return;
+  camArmed = on;
+  post('camera', on ? {} : { off: true });
+}
 function render(fresh) {
   const r = route();
+  if (camArmed && (!r || r.v !== 'camera' || S.layer !== 'app')) camArm(false);
   if (S.layer !== 'app' || !r) return;
   const keep = fresh ? -1 : where();
   const typingId = S.typing && S.typing.id;
@@ -256,7 +273,7 @@ function render(fresh) {
   if (chat) chat.scrollTop = chat.scrollHeight;
   if (typingId) {
     const el = document.getElementById(typingId);
-    if (el) { S.typing = el; el.classList.add('typing'); mark(el); if (!S.inhand) el.focus(); return; }
+    if (el) { S.typing = el; el.classList.add('typing'); if (KB.on) return kbShow(); mark(el); if (!S.inhand) el.focus(); return; }
     typingOff();
   }
   if (nativeId) {
@@ -288,7 +305,7 @@ function renderLock() {
   const clock = `<div class="ltime ${style}">${clockInner(t)}</div>`;
   LOCK.innerHTML = `${clock}<div class="ldate">${esc(dateStr(now))}</div>
     <div class="lnotes">${S.notes.slice(0, 3).map(noteHtml).join('')}</div>
-    <button class="unlock" data-unlock>${svg('unlock')}<span>Press Enter to unlock</span></button>`;
+    <button class="unlock" data-unlock>${svg('unlock')}<span>Press ${KEY('Enter', 'A')} to unlock</span></button>`;
 }
 function shade(on) {
   SHADE.classList.toggle('on', on);
@@ -401,7 +418,7 @@ V.editc = (digits) => {
   if (S.draft.name === undefined) { S.draft.name = digits ? contactName(digits) || '' : ''; S.draft.num = digits ? fmtNum(digits) : (S.draft.num || ''); }
   return `${top(digits ? 'Edit contact' : 'New contact')}<div class="body">
     <div class="lbl">Name</div><input class="fld" id="fName" data-d="name" data-enter="next" maxlength="32" value="${esc(S.draft.name)}" placeholder="Name">
-    <div class="lbl">Phone number</div><input class="fld" id="fNum" data-d="num" data-enter="saveContact" maxlength="20" value="${esc(S.draft.num)}" placeholder="(305) 555-0123">
+    <div class="lbl">Phone number</div><input class="fld" id="fNum" inputmode="numeric" data-d="num" data-enter="saveContact" maxlength="20" value="${esc(S.draft.num)}" placeholder="(305) 555-0123">
     <button class="btn" data-do="saveContact">${svg('check')} Save</button></div>`;
 };
 
@@ -413,7 +430,7 @@ V.messages = () => {
     <button class="fab" data-go="newchat">${svg('chat')}Start chat</button>`;
 };
 V.newchat = () => `${top('New conversation')}<div class="body">
-  <div class="lbl">To</div><input class="fld" id="fTo" data-d="to" data-enter="startChat" maxlength="20" value="${esc(S.draft.to || '')}" placeholder="Type a number">
+  <div class="lbl">To</div><input class="fld" id="fTo" inputmode="numeric" data-d="to" data-enter="startChat" maxlength="20" value="${esc(S.draft.to || '')}" placeholder="Type a number">
   <button class="btn tonal" data-do="startChat">Start</button>${arr(S.me && S.me.contacts).length ? `<div class="sub">Contacts</div>${contactList('text')}` : ''}</div>`;
 V.chat = (digits) => {
   const name = contactName(digits);
@@ -437,7 +454,7 @@ V.wallet = () => {
   return `${top('Wallet')}<div class="body"><div class="card"><span>${esc((m.os && m.os.bankName) || 'Bank')}</span><b>${m.bank == null ? '—' : money(m.bank)}</b><small>Cash ${m.cash == null ? '—' : money(m.cash)}</small></div>
     <button class="btn" data-go="paypick">${svg('send')} Send money</button><div class="sub">Recent activity</div>${rows}</div>`;
 };
-V.paypick = () => `${top('Send to')}<div class="body"><div class="lbl">Phone number</div><input class="fld" id="fPayTo" data-d="payto" data-enter="payTo" maxlength="20" value="${esc(S.draft.payto || '')}" placeholder="Type a number">
+V.paypick = () => `${top('Send to')}<div class="body"><div class="lbl">Phone number</div><input class="fld" id="fPayTo" inputmode="numeric" data-d="payto" data-enter="payTo" maxlength="20" value="${esc(S.draft.payto || '')}" placeholder="Type a number">
   <button class="btn tonal" data-do="payTo">Next</button>${arr(S.me && S.me.contacts).length ? `<div class="sub">Contacts</div>${contactList('pick')}` : ''}</div>`;
 V.payok = () => {
   const p = S.pay || { amt: '' };
@@ -552,6 +569,50 @@ V.picurl = (which) => {
     ${url && pic(url) ? `<div class="picprev" style="background:${wallCss('custom', url)}"></div>` : ''}</div>`;
 };
 
+// Camera: the game's own camera, under the phone; Enter takes the photo, Backspace comes back
+V.camera = () => {
+  const ok = S.camOk;
+  const body = ok === false
+    ? `<div class="empty">${svg('camera')}The camera needs the phone in your hand (FasterMP's phone camera).</div>`
+    : `<div class="camhint">${svg('camera')}<b>Press ${KEY('Enter', 'A')} to open the camera</b><span>${KEY('Enter', 'A')} takes a photo · ${KEY('Backspace', 'B')} comes back</span></div>`;
+  return `<div class="campg">${top('Camera', { right: `<button class="ib" data-go="photos" aria-label="Photos">${svg('image')}</button>` })}<div class="body">${body}</div>
+    ${ok === false ? '' : `<button class="shutter" data-shutter aria-label="Open the camera"><i></i></button>`}</div>`;
+};
+// A photo from the game (PNG): a JPEG for Photos and a small one for the grid, up in parts
+function gotShot(png) {
+  const img = new Image();
+  img.onload = () => {
+    const w = Math.min(960, img.width), h = Math.round(img.height * w / img.width);
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    c.getContext('2d').drawImage(img, 0, 0, w, h);
+    const jpg = c.toDataURL('image/jpeg', 0.82).replace(/^data:image\/jpeg;base64,/, '');
+    const t = document.createElement('canvas'); t.width = 240; t.height = Math.round(h * 240 / w);
+    t.getContext('2d').drawImage(c, 0, 0, t.width, t.height);
+    const thumb = t.toDataURL('image/jpeg', 0.7);
+    const id = String(Date.now()), PART = 48000, n = Math.ceil(jpg.length / PART);
+    for (let i = 0; i < n; i++) post('upload', { id, i: i + 1, n, s: jpg.slice(i * PART, (i + 1) * PART), thumb: i === 0 ? thumb : undefined });
+    S.lastShot = thumb;
+    notify('photos', 'Photo taken', 'Saving it to Photos…');
+  };
+  img.src = 'data:image/png;base64,' + png;
+}
+V.photos = () => {
+  const list = S.photos;
+  if (list === null) return `${top('Photos')}<div class="body">${loading}</div>`;
+  const want = list.filter((p) => !S.thumbs[p.id]).slice(0, 12).map((p) => p.id);
+  if (want.length && !S.thumbAsked) { S.thumbAsked = true; ask('thumbs', { ids: want }); setTimeout(() => { S.thumbAsked = false; }, 3000); }
+  const tiles = list.map((p) => `<button class="ph" data-go="photo" data-arg="${p.id}" style="${S.thumbs[p.id] ? `background-image:url('${S.thumbs[p.id]}')` : ''}" aria-label="Photo"></button>`).join('');
+  return `${top('Photos', { right: appOn('camera') ? `<button class="ib" data-app="camera" aria-label="Camera">${svg('camera')}</button>` : '' })}<div class="body">
+    ${list.length ? `<div class="phgrid">${tiles}</div><div class="foot">${list.length} photo${list.length === 1 ? '' : 's'}</div>` : `<div class="empty">${svg('image')}No photos yet.<br>Take one with the Camera.</div>`}</div>`;
+};
+V.photo = (id) => {
+  const url = 'photo:' + id, d = pic(url);
+  const st = S.pics[url];
+  return `<div class="photopg">${top(when((arr(S.photos).find((p) => String(p.id) === String(id)) || {}).at))}
+    <div class="photobig">${d ? `<img src="${d}" alt="">` : st === 'fail' ? '<div class="empty">That photo is gone.</div>' : loading}</div>
+    <div class="photoacts"><button class="act" data-setwall="${id}"><span class="c">${svg('image')}</span>Wallpaper</button><button class="act" data-setlock="${id}"><span class="c">${svg('lock')}</span>Lock screen</button><button class="act" data-delphoto="${id}"><span class="c" style="color:var(--bad)">${svg('del')}</span>${S.draft.sure === 'ph' + id ? 'Sure?' : 'Delete'}</button></div></div>`;
+};
+
 // Apps from other resources: screens they send
 V.ext = (id) => {
   const app = S.extApps[id], e = S.ext[id];
@@ -583,7 +644,8 @@ function enterWeb(id) {
   post('webapp', { id, name: '__page', have: (S.web[id] && S.web[id].size) || 0 });
   webLoad(id);
 }
-function leaveWeb() { if (S.webOn) { S.webOn = null; post('typing', { on: false }); } }
+let webField = null; // a web app's field has the keyboard: { value, hint, num }
+function leaveWeb() { if (S.webOn) { S.webOn = null; webField = null; kbClose(false); post('typing', { on: false }); } }
 addEventListener('message', (ev) => {
   const f = webFrame();
   if (!f || ev.source !== f.contentWindow || !ev.data || !ev.data.phoneApp) return;
@@ -591,7 +653,11 @@ addEventListener('message', (ev) => {
   if (m.t === 'ready') { webPost({ t: 'theme', dark: S.prefs.dark !== false, tint: getComputedStyle(PH).getPropertyValue('--p').trim() || '#3d7bfd' }); webPost({ t: 'key', key: 'focus' }); }
   else if (m.t === 'send') post('webapp', { id, name: String(m.name || '').slice(0, 64), data: m.data, re: m.re || 0 }).then((r) => { if (r && r.reply !== undefined && r.reply !== null && m.re) webPost({ t: 'msg', msg: { re: m.re, data: r.reply } }); });
   else if (m.t === 'back' || m.t === 'close') goHome();
-  else if (m.t === 'typing') post('typing', { on: !!m.on });
+  else if (m.t === 'typing') {
+    webField = m.on ? { value: String(m.value || ''), hint: String(m.hint || ''), num: !!m.num } : null;
+    post('typing', { on: !!m.on });
+    if (m.on && S.pad) kbOpen(null); else if (!m.on) kbClose(false);
+  } else if (m.t === 'value') { if (webField) { webField.value = String(m.value || ''); kbShow(); } }
   else if (m.t === 'notify') notify(id, String(m.title).slice(0, 60), String(m.text).slice(0, 160));
 });
 
@@ -638,6 +704,13 @@ function act(el) {
   if (d.set) { S.prefs[d.set] = d.set === 'dark' ? S.prefs.dark === false : !S.prefs[d.set]; savePrefs(); return render(); }
   if (d.accent) { S.prefs.accent = d.accent; savePrefs(); return render(); }
   if (d.wall) { S.prefs.wall = d.wall; savePrefs(); return render(); }
+  if ('shutter' in d) { camArmed = true; return post('camera', {}); } // (re-)arms: Enter opens the game's camera
+  if (d.setwall) { S.prefs.wall = 'custom'; S.prefs.wallUrl = 'photo:' + d.setwall; savePrefs(); return notify('photos', 'Wallpaper set', 'Your photo is your wallpaper.'); }
+  if (d.setlock) { S.prefs.lockWall = 'custom'; S.prefs.lockUrl = 'photo:' + d.setlock; savePrefs(); return notify('photos', 'Lock screen set', 'Your photo is on the lock screen.'); }
+  if (d.delphoto) {
+    if (S.draft.sure !== 'ph' + d.delphoto) { S.draft.sure = 'ph' + d.delphoto; return render(); }
+    ask('photodel', { id: +d.delphoto }); delete S.thumbs[d.delphoto]; S.stack.pop(); return render(true);
+  }
   if (d.lockwall) { if (d.lockwall === 'custom' && !S.prefs.lockUrl) return go('picurl', 'lock'); S.prefs.lockWall = d.lockwall; savePrefs(); return render(); }
   if (d.clock) { S.prefs.clock = d.clock; savePrefs(); return render(); }
   if ('preview' in d) { layer('lock'); return focusFirst(); }
@@ -706,6 +779,7 @@ function doThing(what) {
 
 // ---------- keys: a highlight the arrows move ----------
 function scope() {
+  if (KB.on) return KBD;
   if (SHADE.classList.contains('on')) return SHADE;
   if (S.layer === 'app') return VIEW;
   if (S.layer === 'lock') return LOCK;
@@ -713,14 +787,27 @@ function scope() {
 }
 const targets = () => [...scope().querySelectorAll('button:not([disabled]),input')].filter((el) => el.getClientRects().length);
 let cur = null;
+// The box around el that scrolls, and whether el shows in it.
+function boxOf(el) {
+  let box = el && el.parentElement;
+  while (box && box !== PH && !(box.scrollHeight > box.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(box).overflowY))) box = box.parentElement;
+  return box && box !== PH ? box : null;
+}
+function seen(el) {
+  const box = boxOf(el);
+  if (!box) return true;
+  const r = el.getBoundingClientRect(), o = box.getBoundingClientRect();
+  return r.bottom > o.top + 6 && r.top < o.bottom - 6;
+}
 function mark(el) {
   if (cur && cur !== el) cur.classList.remove('kf');
   cur = el || null;
   if (!cur) return;
-  if (S.inhand) cur.classList.add('kf');
+  if (S.inhand || S.pad) cur.classList.add('kf');
   cur.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 }
 function focusFirst() {
+  if (KB.on) return mark($('[data-k="g"],[data-k="5"]', KBD) || targets()[0]);
   const list = targets();
   // a fresh screen starts on its content, not on the back button
   mark(list.find((e) => e.hasAttribute('data-answer')) || list.find((e) => !e.hasAttribute('data-back') && !e.closest('.top')) || list[0]);
@@ -736,6 +823,8 @@ function restore(i) {
 function move(key) {
   const list = targets();
   if (!cur || !list.includes(cur)) return focusFirst();
+  // scrolled away from the highlight (the right stick): the arrows carry on from what's on the screen
+  if (!KB.on && !seen(cur)) { const box = boxOf(cur), on = list.filter((e) => boxOf(e) === box && seen(e)); if (on.length) return mark(key === 'up' ? on[on.length - 1] : on[0]); }
   const horizontal = key === 'left' || key === 'right';
   const sign = key === 'left' || key === 'up' ? -1 : 1;
   const c = (el) => { const r = el.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; };
@@ -751,14 +840,14 @@ function move(key) {
     if (cost < score) { best = el; score = cost; }
   }
   if (best) return mark(best);
+  if (KB.on) return;
   // nothing further up in the notifications: Up again puts them away
   if (key === 'up' && SHADE.classList.contains('on')) return shade(false);
   // nothing further: up from the top of home opens the notifications
   if (key === 'up' && S.layer === 'home' && !SHADE.classList.contains('on')) return shade(true);
   // a long list scrolls on
-  let box = cur.parentElement;
-  while (box && box !== PH && !(box.scrollHeight > box.clientHeight + 4)) box = box.parentElement;
-  if (box && box !== PH) box.scrollBy(0, sign * 200);
+  const box = boxOf(cur);
+  if (box && !horizontal) box.scrollBy(0, sign * 200);
 }
 
 // Typing in the hand: the game hands over what's typed while a field has the keyboard.
@@ -766,14 +855,19 @@ function startTyping(el) {
   S.typing = el;
   el.classList.add('typing');
   post('typing', { on: true });
+  if (S.pad) kbOpen(el);
 }
 function typingOff() {
   if (!S.typing) return;
   S.typing.classList.remove('typing');
+  const field = S.typing;
   S.typing = null;
+  kbClose(false, field);
   post('typing', { on: false });
 }
 function typed(text) {
+  // a web app types into its own fields
+  if (webField) { webPost({ t: 'typed', text, keys: [] }); return; }
   const el = S.typing;
   if (!el) return;
   for (const ch of text) {
@@ -783,6 +877,7 @@ function typed(text) {
     else if (ch >= ' ' && !(el.maxLength > 0 && el.value.length >= el.maxLength)) el.value += ch;
     changed(el);
   }
+  kbShow();
 }
 function changed(el) {
   if (el.dataset.d) S.draft[el.dataset.d] = el.value;
@@ -799,8 +894,13 @@ function submit(el) { if (el.dataset.enter) doThing(el.dataset.enter); }
 function nav(key) {
   if (!S.open) return;
   const r = route();
+  if (KB.on && key !== 'home') {
+    if (key === 'back') return kbClose(true);
+    if (key === 'enter') return cur && KBD.contains(cur) ? kbKey(cur.dataset.k) : focusFirst();
+    return ['up', 'down', 'left', 'right'].includes(key) ? move(key) : undefined;
+  }
   // a web app takes the keys itself
-  if (S.layer === 'app' && r && r.v === 'web' && webFrame()) {
+  if (S.layer === 'app' && r && r.v === 'web' && webFrame() && !SHADE.classList.contains('on')) {
     if (key === 'home') return goHome();
     return webPost({ t: 'key', key });
   }
@@ -820,10 +920,120 @@ function nav(key) {
   if (['up', 'down', 'left', 'right'].includes(key)) move(key);
 }
 
+// ---------- the phone's own keyboard: what a controller types on (the real keyboard types straight into the field) ----------
+const KBD = $('#kbd');
+const KB = { on: false, mode: 'abc', shift: false };
+const KROWS = {
+  abc: ['qwertyuiop', 'asdfghjkl', ['shift', ...'zxcvbnm', 'del'], ['num', ',', 'space', '.', 'go']],
+  num: ['1234567890', '@#$_&-+()/', ['shift', ...'*"\':;!?', 'del'], ['abc', ',', 'space', '.', 'go']],
+};
+const KTIP = { shift: 'LB', del: 'X', space: 'Y', num: 'RB', abc: 'RB' };
+function kbDraw() {
+  const face = (k) => k === 'shift' ? '⇧' : k === 'del' ? svg('backsp') : k === 'space' ? 'space' : k === 'num' ? '?123' : k === 'abc' ? 'ABC' : k === 'go' ? svg('go') : esc(KB.shift && k.length === 1 ? k.toUpperCase() : k);
+  KBD.innerHTML = `<div class="kv" id="kv"></div>${KROWS[KB.mode].map((row) => `<div class="kr">${[...row].map((k) => `<button class="k${k.length > 1 ? ' w ' + k : ''}${k === 'shift' && KB.shift ? ' down' : ''}" data-k="${esc(k)}">${face(k)}${KTIP[k] ? `<small>${KTIP[k]}</small>` : ''}</button>`).join('')}</div>`).join('')}`;
+  kbShow();
+}
+function kbShow() {
+  if (!KB.on) return;
+  const f = webField || S.typing;
+  if (!f) return;
+  const hint = webField ? f.hint : f.placeholder;
+  $('#kv').innerHTML = `<span>${f.value ? esc(f.value) : `<em>${esc(hint || '')}</em>`}<i></i></span>`;
+}
+function kbOpen(el) {
+  KB.on = true; KB.shift = false;
+  KB.mode = (webField ? webField.num : el && el.inputMode === 'numeric') ? 'num' : 'abc';
+  KBD.classList.add('on');
+  kbDraw(); focusFirst();
+}
+// off: the player closes it (the field is let go too)
+function kbClose(off, was) {
+  if (!KB.on) return;
+  KB.on = false;
+  KBD.classList.remove('on');
+  const field = was || S.typing;
+  if (off && webField) return webPost({ t: 'typed', text: '\x1b', keys: [] });
+  if (off) { typingOff(); }
+  if (field && document.contains(field)) mark(field); else if (S.layer === 'app' && !S.webOn && !(cur && targets().includes(cur))) focusFirst();
+}
+function kbKey(k) {
+  if (!KB.on || !k) return;
+  const i = where();
+  if (k === 'shift') { KB.shift = !KB.shift; kbDraw(); return restore(i); }
+  if (k === 'num' || k === 'abc') { KB.mode = k; KB.shift = false; kbDraw(); return restore(i); }
+  typed(k === 'del' ? ((webField || S.typing || {}).value ? '\b' : '') : k === 'space' ? ' ' : k === 'go' ? '\r' : KB.shift ? k.toUpperCase() : k);
+  if (!KB.on) return;
+  if (KB.shift && k.length === 1) { KB.shift = false; kbDraw(); restore(i); }
+}
+
+// ---------- the controller's other buttons ----------
+function tabStep(dir) {
+  if (S.layer !== 'app' || SHADE.classList.contains('on')) return;
+  for (const row of VIEW.querySelectorAll('.tabs, .seg')) {
+    const list = [...row.querySelectorAll('button:not([disabled])')];
+    const at = list.findIndex((b) => b.classList.contains('on'));
+    if (at < 0) continue;
+    if (list[at + dir]) { mark(list[at + dir]); act(list[at + dir]); }
+    return;
+  }
+  const box = scrollBox(); // no tabs: a page's height
+  if (box) box.scrollTop += dir * box.clientHeight * 0.8;
+}
+function scrollBox() {
+  if (SHADE.classList.contains('on')) return $('.notes', SHADE);
+  if (S.layer !== 'app') return null;
+  return (cur && document.contains(cur) && boxOf(cur)) || [...VIEW.querySelectorAll('*')].find((e) => e.scrollHeight > e.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(e).overflowY)) || null;
+}
+const inWeb = () => { const r = route(); return S.layer === 'app' && r && r.v === 'web' && webFrame() && !SHADE.classList.contains('on'); };
+function padKey(d) {
+  const k = d && d.k;
+  if (!S.open || !k) return;
+  if (KB.on) {
+    if (k === 'x') return kbKey('del');
+    if (!d.r) kbKey(k === 'y' ? 'space' : k === 'lb' ? 'shift' : KB.mode === 'abc' ? 'num' : 'abc');
+    return;
+  }
+  if (d.r) return;
+  if (k === 'x') return nav('home');
+  if (S.layer === 'lock') return;
+  if (inWeb()) return webPost({ t: 'pad', key: k });
+  if (k === 'y') return shade(!SHADE.classList.contains('on'));
+  tabStep(k === 'rb' ? 1 : -1);
+}
+// The game side has to know if this is the first screen (B then puts the phone away) and if the right stick has
+// something to scroll. Told only when it changes.
+let padTold = '';
+function padTell() {
+  const up = SHADE.classList.contains('on') || KB.on;
+  const root = S.open && !up && (S.layer === 'home' || (S.layer === 'lock' && !S.stack.length));
+  const box = KB.on ? null : scrollBox();
+  const scroll = S.open && !KB.on && (!!inWeb() || !!(box && box.scrollHeight > box.clientHeight + 4));
+  const now = `${root}${scroll}`;
+  if (now === padTold) return;
+  padTold = now;
+  post('padpage', { root, scroll });
+}
+// Over the game (F1) with a controller: the page reads the pad itself.
+let polled = [], polledAt = [];
+setInterval(() => {
+  if (!S.open || S.inhand || !navigator.getGamepads) return;
+  const pad = Array.from(navigator.getGamepads()).find((p) => p && p.mapping === 'standard');
+  const down = [12, 13, 14, 15, 0, 1, 2, 3, 4, 5].map((i) => !!(pad && pad.buttons[i] && pad.buttons[i].pressed)), was = polled, t = performance.now();
+  polled = down;
+  down.forEach((on, i) => {
+    if (on && !was[i]) {
+      polledAt[i] = t; ON.device('pad');
+      if (i === 5 && S.layer === 'home' && !SHADE.classList.contains('on')) return post('close');
+      if (i < 6) nav(['up', 'down', 'left', 'right', 'enter', 'back'][i]); else padKey({ k: ['x', 'y', 'lb', 'rb'][i - 6] });
+    } else if (on && i < 4 && t - polledAt[i] > 320) nav(['up', 'down', 'left', 'right'][i]);
+  });
+}, 60);
+
 // Mouse (over the game): clicks do the same.
 document.addEventListener('click', (e) => {
   const el = e.target.closest('button');
   if (!el || !PH.contains(el) || el.disabled) return;
+  if (KBD.contains(el)) { mark(el); return kbKey(el.dataset.k); }
   mark(el);
   act(el);
 });
@@ -863,6 +1073,9 @@ ON.close = () => {
 ON.reset = () => { S.stack = []; S.layer = 'home'; S.call = false; ON.close(); };
 ON.nav = (k) => nav(String(k || ''));
 ON.home = () => goHome();
+ON.device = (d) => { S.pad = d === 'pad'; PH.classList.toggle('pad', S.pad); if (cur && S.pad) cur.classList.add('kf'); };
+ON.pad = (d) => padKey(d);
+ON.scroll = (dy) => { if (!S.open || KB.on) return; if (inWeb()) return webPost({ t: 'scroll', dy }); const box = scrollBox(); if (box) box.scrollTop += +dy || 0; };
 ON.typed = (d) => typed(String((d && d.text) || ''));
 ON.state = (s) => {
   if (!s || typeof s !== 'object') return;
@@ -931,13 +1144,29 @@ ON.paid = (ok) => {
 function picArrived() {
   applyLook();
   const r = route();
-  if (S.layer === 'app' && r && ['settings', 'lockpg', 'picurl'].includes(r.v) && !S.typing) render();
+  if (S.layer === 'app' && r && ['settings', 'lockpg', 'picurl', 'photo'].includes(r.v) && !S.typing) render();
 }
 ON.picfail = (d) => {
   if (!d || !d.u) return;
   S.pics[d.u] = 'fail';
   picArrived();
   notify('settings', 'Picture', "That picture link didn't load.");
+};
+ON.photos = (list) => {
+  S.photos = arr(list);
+  const r = route();
+  if (r && r.v === 'photos') render();
+};
+ON.thumb = (t) => {
+  if (!t || !t.id) return;
+  S.thumbs[t.id] = t.d;
+  const el = document.querySelector(`.ph[data-arg="${t.id}"]`);
+  if (el) el.style.backgroundImage = `url('${t.d}')`;
+};
+ON.saved = () => notify('photos', 'Saved to Photos', 'Your photo is in Photos.');
+ON.cameraClosed = () => {
+  const r = route();
+  if (r && r.v === 'camera') { S.photos = S.photos || null; replace('photos'); }
 };
 ON.note = (n) => { if (n && n.title) notify(n.app || 'settings', n.title, n.text); };
 ON.house = (d) => {
@@ -977,6 +1206,8 @@ ON.part = (m) => {
     const id = k.slice(4);
     S.web[id] = { html: text, size: text.length };
     if (webFrame() && webFrame().dataset.id === id) webLoad(id);
+  } else if (k === 'shot') {
+    gotShot(text);
   } else if (k.startsWith('pic:')) {
     S.pics[k.slice(4)] = text;
     picArrived();
@@ -990,6 +1221,7 @@ ON.part = (m) => {
 addEventListener('message', ({ data }) => {
   if (!data || typeof data.action !== 'string' || !ON[data.action]) return;
   try { ON[data.action](data.data); } catch (e) { console.error(e); }
+  if (data.action !== 'scroll' && data.action !== 'part') setTimeout(padTell, 0);
 });
 
 applyLook();

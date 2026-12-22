@@ -10,6 +10,7 @@ local function send(action, data)
 	local ok, err = SendNUIMessage({ action = action, data = data })
 	if ok == false then print(TAG .. "page message refused (" .. tostring(action) .. "): " .. tostring(err)) end
 end
+local sendBig -- big text to the page in parts (further down)
 local function ask(op, a)
 	net.emit("hkl:do", op, a or {})
 end
@@ -67,27 +68,37 @@ end
 local NAV = { { "up", "up" }, { "down", "down" }, { "left", "left" }, { "right", "right" }, { "enter", "enter" }, { "backspace", "back" }, { "space", "home" } }
 local REPEATS = { up = true, down = true, left = true, right = true }
 local held, since, last = {}, {}, {}
+local cam = { armed = false, open = false, waiting = false, enterHeld = false } -- the game's camera (Camera app)
 on("tick", function()
-	if not inHand then
+	if not inHand or cam.open then
 		setTyping(false)
+		PhonePad.stop()
 		for _, k in NAV do held[k[1]] = input.has_key(k[1]) and input.down(k[1]) or false end
 		return
 	end
+	PhonePad.start(send)
 	if typing then
 		local text = input.typed()
-		if text ~= "" then send("typed", { text = text }) end
+		if text ~= "" then
+			PhonePad.key(send)
+			send("typed", { text = text })
+		end
 	end
 	-- Our own press edges from input.down (another resource reading input.pressed could take the edge).
 	local now = os.clock()
+	local pad = PhonePad.step(send) -- the controller: its D-pad, A and B count as the arrows, Enter and Backspace
 	for _, k in NAV do
-		local down = input.has_key(k[1]) and input.down(k[1]) or false
-		local blocked = typing and (k[1] == "enter" or k[1] == "backspace" or k[1] == "space")
+		local key = input.has_key(k[1]) and input.down(k[1]) or false
+		local down = key or pad[k[1]] == true
+		-- (typing: Enter, Backspace and Space are the field's own; A and B still press and go back)
+		local blocked = typing and not pad[k[1]] and (k[1] == "enter" or k[1] == "backspace" or k[1] == "space")
+		if key and not held[k[1]] then PhonePad.key(send) end
 		if down and not held[k[1]] and not blocked then
 			send("nav", k[2])
 			since[k[1]], last[k[1]] = now, now
 		elseif down and REPEATS[k[1]] and since[k[1]] and not blocked then
-			-- held: it keeps moving, steadily
-			if now - since[k[1]] > 0.32 and now - (last[k[1]] or 0) > 0.085 then
+			-- held: it keeps moving, steadily, and faster after a while (long lists)
+			if now - since[k[1]] > 0.32 and now - (last[k[1]] or 0) > (now - since[k[1]] > 1.4 and 0.05 or 0.085) then
 				send("nav", k[2])
 				last[k[1]] = now
 			end
@@ -130,6 +141,8 @@ local function setupTakeover()
 		return
 	end
 	takeoverOn = true
+	-- the game's own Camera, kept selected under our screen for the Camera app
+	if type(phone.native) == "function" then pcall(phone.native, "25584db6") end
 	print(TAG .. "the phone's own screen is HEADKNOCKA Lite")
 end
 
@@ -218,7 +231,7 @@ on("tick", function()
 end)
 register_command("phone", function()
 	if takeoverOn then
-		return pcall(ui.notify, "Take your phone out with the Up arrow.", 2500)
+		return pcall(ui.notify, "Take your phone out with the Up arrow (D-pad up on a controller).", 2500)
 	end
 	if overlay then closeOverlay() else openOverlay() end
 end, { help = "Open or close your phone" })
@@ -228,17 +241,96 @@ local function pageUp()
 end
 
 ---------------------------------------------------------------------------
+-- Camera: the game's own camera opens under our screen (phone.native); Enter in it takes a photo of the
+-- game's frame (phone.photo), which the page makes a JPEG and sends back to be kept in Photos.
+---------------------------------------------------------------------------
+
+local function canCamera()
+	return takeoverOn and type(phone.native) == "function" and type(phone.native_go) == "function"
+		and type(phone.native_open) == "function" and type(phone.photo) == "function" and type(phone.photo_poll) == "function"
+end
+-- The Camera screen is up: the next Enter opens the game's camera. Off when it goes, or after 20 s.
+RegisterNUICallback("camera", function(d, cb)
+	if type(d) == "table" and d.check then return cb({ ok = canCamera() }) end
+	if not canCamera() then return cb({ ok = false }) end
+	local on = not (type(d) == "table" and d.off)
+	pcall(phone.native, "25584db6")
+	pcall(phone.native_go, on)
+	cam.armed, cam.armedAt = on, os.clock()
+	cb({ ok = true })
+end)
+on("tick", function()
+	if not cam.armed and not cam.open and not cam.waiting then return end
+	if cam.armed and os.clock() - (cam.armedAt or 0) > 20 then
+		cam.armed = false
+		pcall(phone.native_go, false)
+	end
+	local ok, isOpen = pcall(phone.native_open)
+	isOpen = ok and isOpen == true
+	if isOpen and not cam.open then
+		cam.open, cam.armed = true, false
+		cam.enterHeld = true -- the press that opened it isn't a photo
+		setTyping(false)
+		pcall(ui.notify, `Camera: {PhonePad.word("Enter", "A")} takes a photo. {PhonePad.word("Backspace", "B")} goes back to your phone.`, 4500)
+	elseif not isOpen and cam.open then
+		cam.open = false
+		-- the keys that closed it mustn't also press something on our screen
+		for _, k in NAV do held[k[1]] = input.has_key(k[1]) and input.down(k[1]) or false end
+		send("cameraClosed", {})
+	end
+	if cam.open then
+		local down = input.has_key("enter") and input.down("enter") or PhonePad.shutter()
+		if down and not cam.enterHeld and not cam.waiting then
+			local pok, started = pcall(phone.photo, 960)
+			if pok and started then cam.waiting = true end
+		end
+		cam.enterHeld = down
+	end
+	if cam.waiting then
+		local png, err = phone.photo_poll()
+		if png or err then
+			cam.waiting = false
+			if png then
+				sendBig("shot", png)
+			else
+				pcall(ui.notify, "The photo didn't take: " .. tostring(err), 4000)
+			end
+		end
+	end
+end)
+-- The page's JPEG, in parts (a callback holds less than 96 KB), then up to the server in parts.
+local up = nil
+RegisterNUICallback("upload", function(d, cb)
+	cb({ ok = true })
+	if type(d) ~= "table" or type(d.s) ~= "string" or type(d.i) ~= "number" or type(d.n) ~= "number" then return end
+	if d.n < 1 or d.n > 20 or d.i < 1 or d.i > d.n or #d.s > 60000 then return end
+	local uid = tostring(d.id or "")
+	if not up or up.id ~= uid or up.n ~= d.n then up = { id = uid, n = d.n, parts = {}, got = 0 } end
+	if type(d.thumb) == "string" and #d.thumb <= 30000 then up.thumb = d.thumb end
+	if not up.parts[d.i] then up.parts[d.i] = d.s; up.got += 1 end
+	if up.got < up.n then return end
+	local u = up
+	up = nil
+	local b64 = table.concat(u.parts)
+	local id = tostring(math.random(100000, 999999)) .. tostring(os.time())
+	local total = math.ceil(#b64 / 48000)
+	net.emit("hkl:upthumb", id, u.thumb or "", total)
+	for i = 1, total do
+		net.emit("hkl:up", id, i, total, b64:sub((i - 1) * 48000 + 1, i * 48000))
+	end
+end)
+
+---------------------------------------------------------------------------
 -- From the server
 ---------------------------------------------------------------------------
 
-for _, name in { "state", "thread", "text", "history", "paid", "note" } do
+for _, name in { "state", "thread", "text", "history", "paid", "note", "photos", "thumb", "saved" } do
 	net.on("hkl:" .. name, function(d)
 		send(name, d)
 	end)
 end
 -- A picture from a link (lock screen, wallpaper): the server's parts, whole, then to the page in page-sized parts.
 local picParts = {}
-local sendBig -- set further down
 net.on("hkl:pic", function(d)
 	if type(d) ~= "table" or type(d.u) ~= "string" then return end
 	if d.fail then return send("picfail", { u = d.u }) end
@@ -278,6 +370,10 @@ end)
 RegisterNUICallback("typing", function(d, cb)
 	cb({ ok = true })
 	if inHand and type(d) == "table" then setTyping(d.on == true) end
+end)
+RegisterNUICallback("padpage", function(d, cb) -- what the page is showing, for the controller
+	cb({ ok = true })
+	if type(d) == "table" then PhonePad.page(d) end
 end)
 RegisterNUICallback("close", function(_, cb)
 	cb({ ok = true })
