@@ -1,7 +1,7 @@
 -- HEADKNOCKA Phone Lite, client side. The phone's own screen shows our page (FasterMP's phone.screen_page
 -- + phone.takeover): Up arrow takes the phone out, the arrows move, Enter presses, Backspace goes back,
--- Space goes home, and typing goes into the field you're on. F1 opens the same page over the game, with the
--- mouse, whether or not the phone in the hand is available.
+-- Space goes home, and typing goes into the field you're on. Where the game's phone can't come out, F1
+-- opens the same page over the game instead, with the mouse.
 
 local TAG = "[HEADKNOCKA Lite] "
 local RES = "headknocka-phone-lite"
@@ -27,6 +27,7 @@ local takeoverOn = false -- our page is the phone's screen
 local inHand = false -- the phone is out, showing our page
 local overlay = false -- the F1 page over the game is up
 local upWorks = false -- the game's phone has come out at least once
+local upFailed = false -- the phone button was pressed and no phone came, and none ever has
 local callNow = nil -- the call we're in or that rings
 local sendApps -- the add-on apps, to the page (further down)
 
@@ -188,7 +189,7 @@ local function phoneOut()
 		end
 		return
 	end
-	inHand, outAt, upWorks = true, os.clock(), true
+	inHand, outAt, upWorks, upFailed = true, os.clock(), true, false
 	hints(true)
 	send("open", { inhand = true })
 	ask("open")
@@ -257,12 +258,25 @@ local function openOverlay()
 	send("open", { inhand = false, key = KEY })
 	ask("open")
 end
-local function closeOverlay()
+local closeOverlay
+function closeOverlay()
 	if not overlay then return end
 	overlay = false
 	SetNuiFocus(false, false)
 	hold(false)
 	send("close")
+end
+-- One phone: the one in the hand. The page over the game is only its stand-in, where the game's phone can't come out.
+local function askForPhone()
+	if overlay then return closeOverlay() end
+	if inHand then return end
+	if not hasItem then
+		pcall(ui.notify, T("You don't have a phone on you."), 2500)
+	elseif takeoverOn and not upFailed then
+		pcall(ui.notify, T("Take your phone out with the Up arrow (D-pad up on a controller)."), 3500)
+	else
+		openOverlay()
+	end
 end
 on("tick", function()
 	if overlay then
@@ -275,28 +289,41 @@ on("tick", function()
 			if os.clock() - lostAt > 0.4 then closeOverlay() end
 		end
 	end
-	if KEY and input.pressed(KEY) then
-		if overlay then closeOverlay() else openOverlay() end
+	if overlay and CAN_TAKEOVER and phoneReady() then
+		-- The real phone came out after all: it is the one.
+		for _, e in ipairs(phone.events()) do
+			if e.kind == "focus" or e.kind == "row" then
+				upWorks, upFailed = true, false
+				closeOverlay()
+				break
+			end
+		end
 	end
+	if KEY and input.pressed(KEY) then askForPhone() end
 end)
--- The phone button (Up arrow, D-pad up) when the game's phone can't come out: say why, or open it over the game. A phone
+-- The phone button (Up arrow, D-pad up) when the game's phone can't come out: say why, or open the stand-in. A phone
 -- that has come out before is only refused for the moment (in the water, falling): that is the game's own business.
-local upAt = nil
+local upAt, upSeen = nil, false
 on("tick", function()
-	if type(input.game_pressed) ~= "function" then return end
-	local ok, tap = pcall(input.game_pressed, PHONE_ACTION)
-	if not ok then return end
 	if inHand or overlay or input.overlay_busy() then
 		upAt = nil
 		return
 	end
+	local tap = false
+	if type(input.game_pressed) == "function" then
+		local ok, down = pcall(input.game_pressed, PHONE_ACTION)
+		tap = ok and down == true
+	end
 	if tap and not hasItem then
 		pcall(ui.notify, T("You don't have a phone on you."), 2500)
-	elseif tap and not upWorks and not upAt then
-		upAt = os.clock()
-	elseif upAt and os.clock() - upAt > 1.5 then
-		upAt = nil
-		openOverlay()
+	elseif hasItem and not upWorks then
+		-- (a blocked button may not be seen as the game's; the key itself then only lets F1 open the stand-in)
+		if not upAt and (tap or input.pressed("up")) then upAt, upSeen = os.clock(), tap end
+		if upAt and tap then upSeen = true end
+		if upAt and os.clock() - upAt > 3 then
+			upAt, upFailed = nil, true
+			if upSeen then openOverlay() end
+		end
 	end
 end)
 register_command("phonefix", function()
@@ -316,7 +343,7 @@ register_command("phonefix", function()
 	pcall(ui.notify, T("Phone reset. Take it out again."), 4000)
 end, { help = "Unstick the phone" })
 register_command("phone", function()
-	if overlay then closeOverlay() else openOverlay() end
+	askForPhone()
 end, { help = "Open or close your phone" })
 
 local function pageUp()
@@ -429,7 +456,7 @@ net.on("hkl:call", function(c)
 	callNow = type(c) == "table" and c or false
 	send("call", callNow)
 	if callNow and callNow.state == "ringing" and not pageUp() then
-		pcall(ui.notify, T("Incoming call: {number}. {key} to answer.",
+		pcall(ui.notify, T(takeoverOn and not upFailed and "Incoming call: {number}. Take your phone out to answer." or "Incoming call: {number}. {key} to answer.",
 			{ number = tostring(callNow.number), key = string.upper(OPEN_KEY) }), 6000)
 		if not takeoverOn then openOverlay() end
 	end

@@ -3,7 +3,7 @@ Config = {
 	-- "auto": XEL when xel_core runs, else standalone (no money, everyone has a phone).
 	-- "xel" or "none" to choose. See framework.luau to plug in another framework.
 	Framework = "auto",
-	-- Both ways work side by side: the Up arrow (D-pad up) takes the phone out in your hand, OpenKey opens it over the game.
+	-- The phone is the one in your hand (Up arrow, D-pad up). OpenKey opens it over the game only where that one can't come out.
 	OpenKey = "f1",
 	UpArrow = true, -- turns the empty world's block_phone off while this runs; false: leave it as server.toml says
 	Brand = "HEADKNOCKA Lite", -- shown on the lock screen and in Settings > About

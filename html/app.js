@@ -566,7 +566,7 @@ V.settings = () => {
       <button class="row" data-go="langpg">${svg('chat', 'lead')}<span class="mid"><b>${T('Language')}</b><span>${esc(p.lang && L10N[p.lang] ? L10N[p.lang].name : `${T('Automatic')} · ${L10N[lang].name}`)}</span></span>${svg('chev', 'lead')}</button></div>
     <div class="sub">${T('About')}</div><div class="list">
       <div class="row">${svg('phoneic', 'lead')}<span class="mid"><b>${esc(os.brand || 'HEADKNOCKA Lite')}</b><span>${T('My number')} · ${esc((S.me && S.me.number) || '')}</span></span></div>
-      <div class="row">${svg('info', 'lead')}<span class="mid"><b>HEADKNOCKA Phone Lite 1.3.1</b><span>${T('Made by {name}', { name: 'HEADKNOCKA Scripts' })}</span></span></div></div></div>`;
+      <div class="row">${svg('info', 'lead')}<span class="mid"><b>HEADKNOCKA Phone Lite 1.3.2</b><span>${T('Made by {name}', { name: 'HEADKNOCKA Scripts' })}</span></span></div></div></div>`;
 };
 
 V.langpg = () => {

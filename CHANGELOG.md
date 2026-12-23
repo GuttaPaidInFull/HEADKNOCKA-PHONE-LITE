@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.3.2 (2026-12-23)
+
+- One phone: the one in your hand (Up arrow, D-pad up). F1 no longer opens a second one over the game; it tells you to use
+  the Up arrow.
+- The phone over the game is only a backup: it opens when the game's phone doesn't come out within 3 seconds and never
+  has, or on a server without the in-hand screen. If the real phone comes out after all, the backup closes.
+- Checked with scripted tests. The in-hand phone itself was seen working in the game on 1.3.1.
+
 ## 1.3.1 (2026-12-23)
 
 - The Up arrow and F1 now both open the phone, always: Up takes it out in your hand, F1 opens it over the game with the
