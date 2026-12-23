@@ -3,7 +3,9 @@ Config = {
 	-- "auto": XEL when xel_core runs, else standalone (no money, everyone has a phone).
 	-- "xel" or "none" to choose. See framework.luau to plug in another framework.
 	Framework = "auto",
-	OpenKey = "f1", -- opens the phone over the game where the in-hand phone isn't available
+	-- Both ways work side by side: the Up arrow (D-pad up) takes the phone out in your hand, OpenKey opens it over the game.
+	OpenKey = "f1",
+	UpArrow = true, -- turns the empty world's block_phone off while this runs; false: leave it as server.toml says
 	Brand = "HEADKNOCKA Lite", -- shown on the lock screen and in Settings > About
 	-- The phone's language: "auto" (each player's own PC) or "en", "es", "pt", "fr", "de", "it" for everyone. Players can
 	-- pick another in Settings > Language. More languages: html/locales.js and locale.luau.

@@ -1,7 +1,7 @@
 -- HEADKNOCKA Phone Lite, client side. The phone's own screen shows our page (FasterMP's phone.screen_page
 -- + phone.takeover): Up arrow takes the phone out, the arrows move, Enter presses, Backspace goes back,
--- Space goes home, and typing goes into the field you're on. On a FasterMP without takeover the same
--- page opens over the game with F1, with the mouse.
+-- Space goes home, and typing goes into the field you're on. F1 opens the same page over the game, with the
+-- mouse, whether or not the phone in the hand is available.
 
 local TAG = "[HEADKNOCKA Lite] "
 local RES = "headknocka-phone-lite"
@@ -26,6 +26,9 @@ local CAN_TAKEOVER = type(phone) == "table" and type(phone.screen_page) == "func
 local takeoverOn = false -- our page is the phone's screen
 local inHand = false -- the phone is out, showing our page
 local overlay = false -- the F1 page over the game is up
+local upWorks = false -- the game's phone has come out at least once
+local callNow = nil -- the call we're in or that rings
+local sendApps -- the add-on apps, to the page (further down)
 
 ---------------------------------------------------------------------------
 -- The phone item: no item, no phone (the game's phone control is blocked)
@@ -134,13 +137,20 @@ end
 -- In the hand (takeover)
 ---------------------------------------------------------------------------
 
+-- Moving the page between the phone's screen and the game's loads it again: what it needs, sent once more.
+local function refill()
+	sendApps()
+	if callNow then send("call", callNow) end
+	ask("open")
+end
 -- the game's own Camera, kept selected under our screen for the Camera app
 local function keepCamera()
 	if type(phone.native) == "function" then pcall(phone.native, "25584db6") end
 end
 local setupTried = false
+local wasSetUp = false
 local function setupTakeover()
-	if setupTried or not CAN_TAKEOVER or not phoneReady() then return end
+	if setupTried or overlay or not CAN_TAKEOVER or not phoneReady() then return end
 	setupTried = true
 	local ok, key = pcall(phone.screen_page, "lite")
 	if not ok or type(key) ~= "string" then
@@ -157,7 +167,14 @@ local function setupTakeover()
 	end
 	takeoverOn = true
 	keepCamera()
-	print(TAG .. "the phone's own screen is HEADKNOCKA Lite")
+	if wasSetUp then
+		-- Back from F1: the page was loaded again for the phone's screen, and knows nothing.
+		refill()
+		pcall(phone.events) -- what the phone did meanwhile is old
+	else
+		wasSetUp = true
+		print(TAG .. "the phone's own screen is HEADKNOCKA Lite")
+	end
 end
 
 local outAt = 0
@@ -171,7 +188,7 @@ local function phoneOut()
 		end
 		return
 	end
-	inHand, outAt = true, os.clock()
+	inHand, outAt, upWorks = true, os.clock(), true
 	hints(true)
 	send("open", { inhand = true })
 	ask("open")
@@ -219,12 +236,21 @@ local function hold(on)
 		pcall(anim.stop)
 	end
 end
+local gotKeys, openedAt = false, 0
 local function openOverlay()
 	if overlay or not hasItem or input.overlay_busy() then
 		if not hasItem then pcall(ui.notify, T("You don't have a phone on you."), 2500) end
 		return
 	end
-	overlay, lostAt = true, nil
+	phoneAway() -- (the game doesn't always say it put the phone away)
+	overlay, lostAt, gotKeys, openedAt = true, nil, false, os.clock()
+	if takeoverOn then
+		-- The page is the phone's screen, and draws nothing over the game: take it back for as long as this is open.
+		pcall(phone.takeover, false)
+		pcall(phone.screen_page, nil)
+		takeoverOn, setupTried = false, false -- (set up again once this closes)
+		refill()
+	end
 	SetNuiFocus(true, true)
 	pcall(SetNuiFocusKeepInput, false)
 	hold(true)
@@ -239,25 +265,38 @@ local function closeOverlay()
 	send("close")
 end
 on("tick", function()
-	if takeoverOn then
-		-- it's the phone in the hand here: say so to someone pressing the other key
-		if KEY and not inHand and input.pressed(KEY) then
-			pcall(ui.notify, T("Take your phone out with the Up arrow (D-pad up on a controller)."), 3500)
-		end
-		return
-	end
 	if overlay then
 		-- FasterMP can take the mouse and keys back on its own (Esc held for a second), and doesn't tell us. The phone
 		-- then has to count as closed, or the next press would "close" it instead of opening it.
 		if input.overlay_busy() then
-			lostAt = nil
-		else
+			lostAt, gotKeys = nil, true
+		elseif gotKeys or os.clock() - openedAt > 6 then -- (a page still loading hasn't got them yet)
 			lostAt = lostAt or os.clock()
 			if os.clock() - lostAt > 0.4 then closeOverlay() end
 		end
 	end
 	if KEY and input.pressed(KEY) then
 		if overlay then closeOverlay() else openOverlay() end
+	end
+end)
+-- The phone button (Up arrow, D-pad up) when the game's phone can't come out: say why, or open it over the game. A phone
+-- that has come out before is only refused for the moment (in the water, falling): that is the game's own business.
+local upAt = nil
+on("tick", function()
+	if type(input.game_pressed) ~= "function" then return end
+	local ok, tap = pcall(input.game_pressed, PHONE_ACTION)
+	if not ok then return end
+	if inHand or overlay or input.overlay_busy() then
+		upAt = nil
+		return
+	end
+	if tap and not hasItem then
+		pcall(ui.notify, T("You don't have a phone on you."), 2500)
+	elseif tap and not upWorks and not upAt then
+		upAt = os.clock()
+	elseif upAt and os.clock() - upAt > 1.5 then
+		upAt = nil
+		openOverlay()
 	end
 end)
 register_command("phonefix", function()
@@ -268,6 +307,7 @@ register_command("phonefix", function()
 	if takeoverOn then
 		pcall(phone.takeover, false)
 		set_timeout(1500, function()
+			if not takeoverOn then return end
 			pcall(phone.takeover, true)
 			keepCamera()
 		end)
@@ -276,9 +316,6 @@ register_command("phonefix", function()
 	pcall(ui.notify, T("Phone reset. Take it out again."), 4000)
 end, { help = "Unstick the phone" })
 register_command("phone", function()
-	if takeoverOn then
-		return pcall(ui.notify, T("Take your phone out with the Up arrow (D-pad up on a controller)."), 3500)
-	end
 	if overlay then closeOverlay() else openOverlay() end
 end, { help = "Open or close your phone" })
 
@@ -388,12 +425,11 @@ net.on("hkl:pic", function(d)
 	picParts[d.u] = nil
 	sendBig("pic:" .. d.u, "data:" .. tostring(d.m or "image/jpeg") .. ";base64," .. table.concat(cur.list))
 end)
-local callNow = false
 net.on("hkl:call", function(c)
 	callNow = type(c) == "table" and c or false
 	send("call", callNow)
 	if callNow and callNow.state == "ringing" and not pageUp() then
-		pcall(ui.notify, T(takeoverOn and "Incoming call: {number}. Take your phone out to answer." or "Incoming call: {number}. {key} to answer.",
+		pcall(ui.notify, T("Incoming call: {number}. {key} to answer.",
 			{ number = tostring(callNow.number), key = string.upper(OPEN_KEY) }), 6000)
 		if not takeoverOn then openOverlay() end
 	end
@@ -508,7 +544,6 @@ local apps = {}
 local function cleanColor(c, d)
 	return type(c) == "string" and c:match("^#%x%x%x%x%x%x$") and c or d
 end
-local sendApps
 function sendApps()
 	local list = {}
 	for _, a in pairs(apps) do
@@ -578,10 +613,10 @@ on("nui_ready", function(again)
 	sendApps()
 	if callNow then send("call", callNow) end
 	if inHand then
-		send("open", { inhand = true })
+		send("open", { inhand = true, again = true })
 	elseif overlay then
 		SetNuiFocus(true, true)
-		send("open", { inhand = false, key = KEY })
+		send("open", { inhand = false, key = KEY, again = true })
 	end
 	ask("open")
 end)

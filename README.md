@@ -25,7 +25,7 @@ your hand, so it stays light.
 ## Requirements
 
 - Server build 203 or later (`phone.takeover`) for the phone in your hand, Camera and Photos.
-  On a build without them the phone opens over the game with **F1** instead, with the mouse.
+  **F1** opens the same phone over the game with the mouse, on any build.
 - Optional: [XEL](https://github.com/xel-framework/xel). With XEL the phone needs a phone item in the
   pockets and the Wallet works. Without a framework everyone has a phone and there's no Wallet.
 - Optional: HEADKNOCKA-HOUSING, for Properties and Garage.
@@ -74,6 +74,9 @@ Without it everything else works; picture links just won't load. To fetch links 
 With a controller, a text field opens the phone's own keyboard: A types, X deletes, Y is a space, LB is shift, RB is
 numbers and signs, B closes it. A real keyboard types straight into the field. The words on the screen follow what you
 used last. The controller needs a server with `input.pad` and `input.hide_pad` (build 197 and later).
+
+The Up arrow and F1 work side by side. On an empty world the phone turns `block_phone` off while it runs, so the Up
+arrow works without changing server.toml (`UpArrow = false` in config.luau to leave it alone).
 
 Over the game (F1): the mouse and the keyboard work as usual; Escape goes back, F1 closes the phone.
 `/answer` and `/hangup` work for calls; `/phonefix` resets the phone if it ever sticks.

@@ -137,9 +137,23 @@ local function owns(p, item)
 	if not ok then return nil end -- couldn't look: not the same as not having one
 	return has == true
 end
+local saidNoItem = false
 local function phoneOf(p)
 	if PhoneFramework == "none" or not Config.NeedPhoneItem then
 		return true, Config.DefaultPhoneModel
+	end
+	-- A framework that has no such item at all: nobody could ever carry one, so everyone has a phone.
+	local known = type(XEL.shared) == "table" and XEL.shared.items
+	if type(known) == "table" and next(known) ~= nil then
+		local any = false
+		for _, m in ipairs(phoneItems()) do any = any or known[m.item] ~= nil end
+		if not any then
+			if not saidNoItem then
+				saidNoItem = true
+				print(TAG .. `the framework has no "{Config.PhoneItem}" item, so everyone has a phone. Add the item, or set NeedPhoneItem = false.`)
+			end
+			return true, Config.DefaultPhoneModel
+		end
 	end
 	local unsure = false
 	for _, m in ipairs(phoneItems()) do
@@ -711,6 +725,17 @@ local function revoke(source)
 	net.emit(source, "hkl:locked")
 	local id = onCall[source]
 	if id then endCall(id, "The line went dead.") end
+end
+
+-- An empty world (server.toml's empty_world) blocks the game's phone unless its owner turns that part off: the Up
+-- arrow would do nothing.
+if Config.UpArrow ~= false and type(world) == "table" and type(world.set_part) == "function" then
+	local ok, done, why = pcall(world.set_part, "block_phone", false)
+	if ok and done == true then
+		print(TAG .. "the Up arrow takes the phone out (block_phone is off while this runs)")
+	elseif not ok or not tostring(why):find("not an empty world", 1, true) then
+		print(TAG .. "couldn't turn block_phone off: " .. tostring(ok and why or done))
+	end
 end
 
 XEL.on("playerLoaded", function(p)

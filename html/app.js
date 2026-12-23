@@ -566,7 +566,7 @@ V.settings = () => {
       <button class="row" data-go="langpg">${svg('chat', 'lead')}<span class="mid"><b>${T('Language')}</b><span>${esc(p.lang && L10N[p.lang] ? L10N[p.lang].name : `${T('Automatic')} · ${L10N[lang].name}`)}</span></span>${svg('chev', 'lead')}</button></div>
     <div class="sub">${T('About')}</div><div class="list">
       <div class="row">${svg('phoneic', 'lead')}<span class="mid"><b>${esc(os.brand || 'HEADKNOCKA Lite')}</b><span>${T('My number')} · ${esc((S.me && S.me.number) || '')}</span></span></div>
-      <div class="row">${svg('info', 'lead')}<span class="mid"><b>HEADKNOCKA Phone Lite 1.3</b><span>${T('Made by {name}', { name: 'HEADKNOCKA Scripts' })}</span></span></div></div></div>`;
+      <div class="row">${svg('info', 'lead')}<span class="mid"><b>HEADKNOCKA Phone Lite 1.3.1</b><span>${T('Made by {name}', { name: 'HEADKNOCKA Scripts' })}</span></span></div></div></div>`;
 };
 
 V.langpg = () => {
@@ -1084,6 +1084,9 @@ document.addEventListener('keydown', (e) => {
 
 // ---------- from the game ----------
 const ON = {};
+// Over the game: as tall as the window lets it (the page moves between the phone's screen and the game's).
+const fit = () => { if (!S.inhand) PH.style.setProperty('--sc', Math.max(0.3, Math.min(1, (innerHeight - 80) / 1024)).toFixed(3)); };
+addEventListener('resize', fit);
 ON.open = (d) => {
   if (d && d.again && S.open && S.inhand === !!d.inhand) return; // still up: leave the player where they are
   if (d && d.key) S.openKey = String(d.key).toLowerCase();
@@ -1091,10 +1094,7 @@ ON.open = (d) => {
   S.inhand = !!(d && d.inhand);
   document.body.classList.toggle('over', !S.inhand);
   PH.classList.remove('away');
-  if (!S.inhand) {
-    const s = Math.min(1, (innerHeight - 80) / 1024);
-    PH.style.setProperty('--sc', s.toFixed(3));
-  }
+  fit();
   if (S.call) { S.stack = [{ v: 'call' }]; layer('app'); render(true); }
   else if (S.prefs.lock) layer('lock');
   else if (S.layer === 'lock') layer('home');

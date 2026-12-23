@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.3.1 (2026-12-23)
+
+- The Up arrow and F1 now both open the phone, always: Up takes it out in your hand, F1 opens it over the game with the
+  mouse. In 1.3.0 F1 only told you to use the Up arrow where the in-hand phone was available.
+- Fixed: the phone was blocked on servers with `empty_world = true`. Those block the game's phone (`block_phone`) unless
+  the owner turns it off, so the Up arrow did nothing. The phone now turns that part off while it runs
+  (`Config.UpArrow = false` leaves it alone).
+- If the game's phone still can't come out, the Up arrow opens the phone over the game after a moment.
+- Without a phone item, the Up arrow says so instead of doing nothing. If the framework has no phone item at all,
+  everyone has a phone.
+- Checked with scripted tests of both keys and on a test server. Not yet checked in the game.
+
 ## 1.3.0 (2026-12-22)
 
 - Fixed: the phone opened once and then didn't open again. Over the game (F1), when FasterMP took the mouse and keys back
