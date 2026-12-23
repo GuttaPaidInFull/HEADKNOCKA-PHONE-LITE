@@ -19,7 +19,7 @@
 
 ## 1.2.0 (2026-12-22)
 
-Use FasterMP build 203 or later: it has the in-hand screen, the camera and the controller functions this needs.
+Use server build 203 or later: it has the in-hand screen, the camera and the controller functions this needs.
 Older builds still open the phone over the game with F1.
 - Full controller support: D-pad moves (hold to keep moving), A selects, B back, X home, Y notifications,
   LB / RB switch tabs and pages, the right stick scrolls.
@@ -35,7 +35,7 @@ Older builds still open the phone over the game with F1.
 ## 1.0.0 (2026-12-22)
 
 First release.
-- In-hand Android-style screen (FasterMP `phone.takeover`), F1 over the game without it.
+- In-hand Android-style screen (`phone.takeover`), F1 over the game without it.
 - Phone (keypad, recents, voice calls), Messages, Contacts (share your number), Wallet (XEL), Properties and Garage (HEADKNOCKA-HOUSING), Settings.
 - Custom wallpaper and lock screen pictures from any link, three lock screen clocks, dark and light, six accent colours.
 - Notifications shade and heads-up banners, do not disturb.
